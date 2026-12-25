@@ -4,6 +4,37 @@
 
 Compare a spoken sales pitch with the written terms before you sign. Each result pairs the original promise with the relevant line and a question to take back to the salesperson. The loan calculator uses cash flows you can inspect and edit.
 
+## Live demo and Sarvam products
+
+**Try it:** https://pakka-0iod.onrender.com. The site opens in Demo mode. Choose **Enable Sarvam mode** to use the live AI. On the free hosting plan the first visit can take up to a minute to wake the site.
+
+**Sarvam products used**
+
+| Product | What Pakka uses it for |
+| --- | --- |
+| Sarvam 105B | Lists the promises in a pitch and suggests follow-up questions |
+| Sarvam Prism | Picks each promise's verdict and the matching line of the written terms |
+| Saaras v4 | Transcribes a recorded pitch |
+| Bulbul v4 | Reads the report aloud in English, Hindi, Tamil and other supported languages |
+| Document AI | Reads a photo or PDF of the written terms, including tables |
+
+**What it does:** a sales pitch is compared with the written terms. Each promise is marked supported, contradicted, not mentioned, or needs review, with the exact line it relies on and a question to ask the agent.
+
+## Run it yourself
+
+1. Install [Node.js](https://nodejs.org) version 22.13 or newer. No other installs are needed.
+2. Download this repository and open a terminal in its folder.
+3. To use the live AI, copy `.env.example` to `.env` and put your Sarvam API key after `SARVAM_API_KEY=`. Never commit `.env`. Without a key, the app still runs in Demo mode.
+4. Start the app:
+
+```sh
+npm start
+```
+
+5. Open http://127.0.0.1:4173 and try the sample loan. For the live AI, choose **Sarvam mode**.
+
+Run `npm test` for the offline test suite. The rest of this README explains how evidence, the calculator, privacy and hosting work.
+
 ## Start in two minutes
 
 Use Node.js 22.13 or newer. No dependencies or install step are required.
