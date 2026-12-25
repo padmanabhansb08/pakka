@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem } from './core.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
@@ -39,7 +39,7 @@ function icon(name, e=node('b')) {
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
 const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
 let configured = false, live = false, report = [], filter = 'all', loading = false;
-let recorder = null, playback = null, dirty = false;
+let recorder = null, playback = null, dirty = false, costEdited = false, current = 'custom';
 const dialog = $('dialog');
 function button(title,cls,fn) {
   const e=node('button',cls,title);
@@ -175,37 +175,49 @@ function show(items) {
   render();
   busy(false);
 }
+function checkLength() {
+  const problem=lengthProblem($('pitch').value,$('terms').value);
+  $('lengthNote').hidden=!problem;
+  if($('lengthNote').textContent!==problem) $('lengthNote').textContent=problem;
+  return problem;
+}
 function updateInputs() {
   dirty=true;
-  $('example').value='custom';
+  current=$('example').value='custom';
   notify();
+  checkLength();
   show([]);
 }
 function numbers(values=[]) {
   [...$('fields').querySelectorAll('input')].forEach((el,i)=>el.value=values[i]??'');
+  costEdited=false;
   calculate();
 }
 $('pitch').oninput=updateInputs;
 $('terms').oninput=()=>{
   updateInputs();
-  numbers(exampleFor($('terms').value)?.numbers);
+  // Keep amounts the user typed. Only sample amounts follow the document.
+  if(!costEdited) numbers(exampleFor($('terms').value)?.numbers);
 };
 function loadExample(id) {
   const sample=examples[id];
-  $('example').value=id;
+  current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
   dirty=false;
   notify();
+  checkLength();
   numbers(sample?.numbers);
   $('calculator').open=false;
   show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
   if (!sample) $('pitch').focus();
 }
 function switchExample(id) {
-  if (dirty && ($('pitch').value || $('terms').value)) {
-    $('example').value='custom';
-    modal('Replace your inputs?', 'This clears the current pitch, terms and results on this device.',
+  const typed=dirty && ($('pitch').value || $('terms').value);
+  const cost=costEdited && [...$('fields').querySelectorAll('input')].some(e=>e.value!=='');
+  if (typed || cost) {
+    $('example').value=current;
+    modal('Replace your inputs?', 'This clears the current pitch, terms and results on this device'+(cost?', and the amounts you entered in the loan cost calculator.':'.'),
       button('Replace inputs','black',()=>{dialog.close();loadExample(id);}),
       button('Keep editing','mini',()=>dialog.close()));
   } else loadExample(id);
@@ -217,6 +229,11 @@ $('check').onclick=async ()=>{
   if (!pitch.trim()||!terms.trim()) {
     notify('Enter both the sales pitch and the written terms.');
     return $(pitch.trim()?'terms':'pitch').focus();
+  }
+  const problem=checkLength();
+  if (problem) {
+    notify(problem);
+    return $(pitch.length>limits.pitch?'pitch':'terms').focus();
   }
   show([]);
   busy(true,'Checking promises…');
@@ -253,7 +270,7 @@ function calculate() {
     $('costTeaser').textContent=rupees.format(c.cost)+' cost of borrowing';
   } catch(e) {out.textContent=e.message;}
 }
-$('fields').oninput=calculate;
+$('fields').oninput=()=>{costEdited=true;calculate();};
 
 $('upload').onclick=()=>{
   const input=node('input');
@@ -276,7 +293,7 @@ $('upload').onclick=()=>{
       if (!file.size || file.size>(txt?80000:8*1024*1024)) throw Error('Choose a non-empty file up to 8 MB, or a text file up to 18,000 characters.');
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       const text=txt?await file.text():(await api('document',file,language.value)).text;
-      if (!text.trim()||text.length>18000) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
       $('terms').value=text;
       $('terms').oninput();
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');

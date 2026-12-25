@@ -1,6 +1,8 @@
 // Document AI returns each table as an HTML string. Turn it into plain lines, one
 // per row, so every row can be numbered, read and cited separately.
 const TAG = /<!--[\s\S]*?-->|<(\/?)([a-z][a-z0-9]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+// A superscript or subscript, up to its closing tag or the end of the cell.
+const MARKER = /(?:<su[bp]\b[^>]*>\s*)+((?:(?!<\/?(?:su[bp]|t[dhr]|table)\b)[\s\S])*)(?:(?:<\/su[bp]>)+|(?=<\/?(?:t[dhr]|table)\b)|$)/gi;
 const INLINE = new Set(['a','b','em','font','i','mark','small','span','strong','sub','sup','u']);
 const ENTITIES = { amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ', ndash:'–', mdash:'—', lsquo:'‘', rsquo:'’', ldquo:'“', rdquo:'”', times:'×', bull:'•', hellip:'…' };
 
@@ -20,7 +22,12 @@ function span(attrs, name) {
 export function tableText(text) {
   if (!/<table\b/i.test(text)) return text;
   // Keep footnote markers apart from the amount they follow: ₹2,000 [1], not ₹2,0001.
-  const html = text.replace(/<su[bp]\b[^>]*>\s*([\d*†‡#,]+)\s*<\/su[bp]>/gi, ' [$1]');
+  const html = text.replace(MARKER, (all, inner) => {
+    const note = clean(inner.replace(TAG, ''));
+    if (/^(?:st|nd|rd|th)$/i.test(note)) return note;
+    const marks = note.split(/[\s,()[\]]+/).filter(Boolean);
+    return (marks.every(m => /^(?:\d+|[a-z]|[*†‡§¶#]+)$/i.test(m)) ? marks : [note]).map(m => ' [' + m + ']').join('');
+  });
   const lines = [];
   let depth = 0, row = null, cell = null, loose = '', held = [];
 
