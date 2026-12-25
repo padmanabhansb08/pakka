@@ -23,8 +23,27 @@ async function bodyOf(req, max) {
   return Buffer.concat(parts);
 }
 
-export function makeServer(key, service=sarvam(key)) {
-  let busy = false;
+// In-memory limits for a public host, to protect the owner's credits. A restart clears them.
+function limiter({perVisitor, perDay, windowMs=10*60*1000, now=Date.now}) {
+  const visitors = new Map();
+  let day = '', used = 0;
+  return visitor => {
+    const time = now(), today = new Date(time).toISOString().slice(0,10);
+    if (today !== day) { day = today; used = 0; }
+    for (const [id,times] of visitors) if (time - times.at(-1) >= windowMs) visitors.delete(id);
+    const recent = (visitors.get(visitor) || []).filter(t => time - t < windowMs);
+    if (recent.length >= perVisitor) throw new Problem('Too many requests. Wait a few minutes and try again.',429);
+    if (used >= perDay) throw new Problem('This demo has reached its daily limit. Demo mode still works.',429);
+    used++;
+    visitors.set(visitor,[...recent,time]);
+  };
+}
+
+// publicHost: the hostname visitors use over HTTPS. Leave it out to accept this computer only.
+export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=30, perDay=300, now}={}) {
+  const admit = publicHost ? limiter({perVisitor,perDay,now}) : () => {};
+  const slots = publicHost ? 4 : 1;
+  let active = 0;
   return createServer(async (req,res) => {
     const json = (code, obj) => {
       res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'});
@@ -36,7 +55,7 @@ export function makeServer(key, service=sarvam(key)) {
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Permissions-Policy','microphone=(self),camera=()');
     try {
-      if (!['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(req.headers.host))
+      if (!publicHost && !['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(req.headers.host))
         throw new Problem('Open the app on localhost.',403);
       const path = req.url.split('?')[0];
       if (req.method === 'GET' && assets.has(path)) {
@@ -49,11 +68,12 @@ export function makeServer(key, service=sarvam(key)) {
       if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key});
       const id = /^\/api\/(check|document|transcribe|speak)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
-      if (req.headers.origin !== 'http://'+req.headers.host || req.headers['x-pakka-consent'] !== 'yes')
+      if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
       if (!key) throw new Problem('No API key configured. Add it to .env and restart.',503);
-      if (busy) throw new Problem('A request is in progress. Try again shortly.',429);
-      busy = true;
+      if (active >= slots) throw new Problem('A request is in progress. Try again shortly.',429);
+      admit(req.headers['cf-connecting-ip'] || req.socket.remoteAddress);
+      active++;
       try {
         const mime = (req.headers['content-type'] || '').split(';')[0];
         if (Object.hasOwn(formats,id)) {
@@ -68,7 +88,7 @@ export function makeServer(key, service=sarvam(key)) {
         let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
         return json(200,await service[id](data));
-      } finally { busy = false; }
+      } finally { active--; }
     } catch(err) {
       if (err instanceof Problem) return json(err.status,{error:err.message});
       json(500,{error:'Could not complete this operation. No result was assumed.'});
@@ -80,6 +100,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try { process.loadEnvFile(new URL('./.env',import.meta.url)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const port = Number(process.env.PORT || 4173);
   const key = process.env.SARVAM_API_KEY?.trim();
-  const server = makeServer(key);
-  server.listen(port,'127.0.0.1',() => console.log('Pakka? at http://127.0.0.1:'+server.address().port+'  |  '+(key?'Key configured':'Local demo')));
+  const publicHost = process.env.PUBLIC_HOST || process.env.RENDER_EXTERNAL_HOSTNAME || '';
+  const server = makeServer(key,undefined,{publicHost});
+  if (publicHost) server.requestTimeout = 60000;
+  server.listen(port,publicHost?'0.0.0.0':'127.0.0.1',() => console.log('Pakka? at '+(publicHost?'https://'+publicHost:'http://127.0.0.1:'+server.address().port)+'  |  '+(key?'Key configured':'Local demo')));
 }

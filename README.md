@@ -1,6 +1,6 @@
 # Pakka?
 
-**Save More Money · Sarvam Year-End Hackathon · Local prototype**
+**Save More Money · Sarvam Year-End Hackathon**
 
 Compare a spoken sales pitch with the written terms before you sign. Each result pairs the original promise with the relevant line and a question to take back to the salesperson. The loan calculator uses cash flows you can inspect and edit.
 
@@ -12,7 +12,7 @@ Use Node.js 22.13 or newer. No dependencies or install step are required.
 npm start
 ```
 
-Open [Pakka? on this computer](http://127.0.0.1:4173). The server only accepts loopback connections. The app opens in **Demo mode** even if a key is available.
+Open [Pakka? on this computer](http://127.0.0.1:4173). Run this way, the server only accepts connections from this computer. The app opens in **Demo mode** even if a key is available.
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
@@ -29,7 +29,7 @@ Create a key on [Indus](https://indus.sarvam.ai/key-management). Copy `.env.exam
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
-Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present. The prototype was tested with mocked API responses. Confirm account access, billing, timings and response formats with fictional examples before using it in a demo.
+Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present. Try a fictional example first to confirm account access and billing.
 
 | Action | Sarvam product | Data sent when enabled |
 | --- | --- | --- |
@@ -57,6 +57,8 @@ The calculator uses principal less the upfront deduction as the initial inflow. 
 
 ## Privacy and deployment
 
-Keep this prototype local. Its server does not persist inputs or log request bodies. Enabling Sarvam sends data to a third party. Remove names, identifiers, account details and signatures first. Record only with consent. Sarvam documents an [eight-day retention window for Document AI](https://docs.sarvam.ai/doc-ai/parse/response-format). Closing the app cannot erase third-party records or printed copies.
+The server does not persist inputs or log request bodies. Enabling Sarvam sends data to a third party. Remove names, identifiers, account details and signatures first. Record only with consent. Sarvam documents an [eight-day retention window for Document AI](https://docs.sarvam.ai/doc-ai/parse/response-format). Closing the app cannot erase third-party records or printed copies.
 
-A public source repository and a public API server are separate decisions. Before hosting the API, add authentication, credit limits per user, rate limits, secure transport, file validation and a reviewed privacy policy. Publish only source and synthetic samples. Check the [official FAQ](https://www.sarvam.ai/year-end-hackathon/faq) for eligibility, dates and submission steps.
+To host it, run `npm start` on a service that provides HTTPS and set `SARVAM_API_KEY` in that service's environment settings, never in the repository. Set `PUBLIC_HOST` to the public hostname. Render sets its own hostname automatically. In this mode the server accepts live calls only from its own page and allows 30 per visitor every 10 minutes, 300 a day in total and 4 at once. These limits are held in memory, so a restart clears them. They reduce the risk of a stranger spending your credits but do not remove it. There are no accounts, so use a hosted copy for demonstrations with fictional documents, not real customer papers.
+
+Publish only source and synthetic samples. Check the [official FAQ](https://www.sarvam.ai/year-end-hackathon/faq) for eligibility, dates and submission steps.

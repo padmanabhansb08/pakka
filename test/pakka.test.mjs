@@ -156,8 +156,8 @@ test('mock speech in, document parse + polling, speech out',async()=>{
     assert.equal(requests.at(-1).data.language_code,sent);
   }
 });
-async function listen(t,key,service) {
-  const s=makeServer(key,service);
+async function listen(t,key,service,options) {
+  const s=makeServer(key,service,options);
   s.listen(0,'127.0.0.1');
   await once(s,'listening');
   t.after(()=>s.close());
@@ -171,6 +171,23 @@ test('server never serves secrets or source and rejects cross-origin requests',a
   assert.equal((await request('https://example.com','yes')).status,403);
   assert.equal((await request(base,'no')).status,403);
   assert.equal((await request(base,'yes')).status,200);
+});
+test('public host accepts only its own HTTPS origin and limits use',async t=>{
+  let time=Date.UTC(2026,11,26,10);
+  const base=await listen(t,'hidden-key',{check:async()=>[]},{publicHost:'pakka.example',perVisitor:2,perDay:3,now:()=>time});
+  const post=async(visitor,origin='https://pakka.example')=>(await fetch(base+'/api/check',{method:'POST',body:'{}',
+    headers:{origin,'content-type':'application/json','x-pakka-consent':'yes','cf-connecting-ip':visitor}})).status;
+  assert.equal((await fetch(base+'/')).status,200);
+  assert.equal((await fetch(base+'/.env')).status,404);
+  assert.ok(!(await (await fetch(base+'/api/status')).text()).includes('hidden-key'));
+  assert.equal(await post('a','https://other.example'),403);
+  assert.equal(await post('a',base),403);
+  assert.deepEqual([await post('a'),await post('a'),await post('a')],[200,200,429]);
+  assert.deepEqual([await post('b'),await post('c')],[200,429]);
+  time+=11*60*1000;
+  assert.equal(await post('a'),429);
+  time+=24*60*60*1000;
+  assert.equal(await post('a'),200);
 });
 test('offline server runs without a key and rejects live calls',async t=>{
   const base=await listen(t,'');
