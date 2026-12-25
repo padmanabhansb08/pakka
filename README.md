@@ -33,18 +33,16 @@ Use fictional or redacted text only. Checks, files and recordings go to Sarvam.
 | Bulbul v4 Flash | Reads the report aloud |
 
 ```mermaid
-flowchart LR
-    V([Spoken pitch]) --> S[Saaras] --> P[Pitch text]
-    D([Photo or PDF]) --> O[Document AI] --> T[Numbered lines]
-    P --> L[Sarvam 105B<br/>lists promises]
-    L --> C{Exact copy of<br/>the pitch?}
-    C -->|no| P2[Use the original sentence] --> R
-    C -->|yes| R[Sarvam Prism<br/>verdict and line]
-    T --> R
-    R --> G{Confident, with<br/>a matching line?}
-    G -->|yes| K[Report]
-    G -->|no| N[Needs review] --> K
-    K --> B[Bulbul reads it aloud]
+flowchart TB
+    V([Spoken pitch]) --> S[Saaras writes it down]
+    D([Photo or PDF]) --> O[Document AI reads the lines]
+    S --> L[Sarvam 105B lists the promises]
+    L --> C[Code restores any changed wording]
+    C --> R[Sarvam Prism picks a verdict and a line]
+    O --> R
+    R --> G{Confident, with a matching line?}
+    G -->|yes| K[Report with the exact line]
+    G -->|no| N[Needs review]
 ```
 
 **The models are never the last word.** Code copies the quoted line from the document, so it cannot be invented. If 105B changes an amount or drops a word like "no", the original sentence is checked instead. A suggested question is replaced if it changes an amount, or drops something like "plus GST" or "non-refundable".
