@@ -7,4 +7,4 @@ const output = html.replace('<link rel="stylesheet" href="style.css">', () => '<
   .replace('<script type="module" src="app.mjs"></script>', () => '<script type="module">const offlineOnly = true;\n'+script+'</script>');
 if (output.includes('src="app.mjs"') || output.includes('href="style.css"')) throw Error('Missing bundle hook');
 await mkdir('artifacts',{recursive:true});
-await writeFile('artifacts/Pakka.html', output);
+await writeFile('artifacts/Bareeki.html', output);

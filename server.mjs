@@ -103,5 +103,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const publicHost = process.env.PUBLIC_HOST || process.env.RENDER_EXTERNAL_HOSTNAME || '';
   const server = makeServer(key,undefined,{publicHost});
   if (publicHost) server.requestTimeout = 60000;
-  server.listen(port,publicHost?'0.0.0.0':'127.0.0.1',() => console.log('Pakka? at '+(publicHost?'https://'+publicHost:'http://127.0.0.1:'+server.address().port)+'  |  '+(key?'Key configured':'Local demo')));
+  server.listen(port,publicHost?'0.0.0.0':'127.0.0.1',() => console.log('Bareeki at '+(publicHost?'https://'+publicHost:'http://127.0.0.1:'+server.address().port)+'  |  '+(key?'Key configured':'Local demo')));
 }

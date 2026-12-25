@@ -1,6 +1,6 @@
 // Random promises and questions that test whether each value stays with its own subject,
 // period, condition and customer group. The generator knows the right answer from how it
-// built the sentence. It does not use Pakka's word lists.
+// built the sentence. It does not use the app's word lists.
 // Usage: node association-check.mjs [rounds] [seed]
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';

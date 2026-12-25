@@ -1,4 +1,4 @@
-// Checks the calculator warning in the web app and in the standalone file.
+// Checks the calculator warning, line breaks and written request in the web app and in the standalone file.
 // Usage: npm run demo, then node browser-check.cjs. Needs Playwright and Chrome, which this project does not install.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -13,7 +13,7 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
   const browser=await chromium.launch({channel:'chrome',headless:true});
   let failed=0;
   try {
-    for(const [name,url] of [['web app','http://127.0.0.1:'+server.address().port],['standalone file',pathToFileURL(resolve('artifacts/Pakka.html')).href]]) {
+    for(const [name,url] of [['web app','http://127.0.0.1:'+server.address().port],['standalone file',pathToFileURL(resolve('artifacts/Bareeki.html')).href]]) {
       const page=await browser.newPage();
       const check=async(title,run)=>{try{await page.goto(url);await page.locator('.result').first().waitFor();await page.click('#calculator summary');await run();console.log('PASS',name+':',title);}
         catch(e){failed++;console.log('FAIL',name+':',title,'\n',e.message.slice(0,300));}};
@@ -51,9 +51,19 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
           assert.deepEqual(await page.locator('.result .tag').allTextContents(),['Needs review']);
         }
       });
+      await check('a written request can be edited, opened in WhatsApp and copied',async()=>{
+        assert.match(await page.inputValue('#message'),/no processing fee[^]*2\.1 A processing fee of ₹2,000 is deducted upfront\.[^]*free insurance/);
+        await page.fill('#message','नमस्ते & ₹2,000?');
+        assert.equal(new URL(await page.getAttribute('#whatsapp','href')).searchParams.get('text'),'नमस्ते & ₹2,000?');
+        assert.equal(await page.getAttribute('#whatsapp','rel'),'noopener noreferrer');
+        await page.click('#copy');assert.match(await page.textContent('#writingNote'),/^Copied/);
+        await page.fill('#message','अ'.repeat(1200));assert.ok(!await page.isVisible('#whatsapp'));assert.match(await page.textContent('#writingNote'),/too long/);
+        await page.fill('#pitch','EMI is ₹8,885.');assert.ok(!await page.isVisible('#writing'));
+        await page.click('#check');assert.deepEqual(await page.locator('.result .tag').allTextContents(),['Supported']);assert.ok(!await page.isVisible('#writing'));
+      });
       await page.close();
     }
   } finally {await browser.close();server.close();}
-  console.log(failed?failed+' failed':'10 passed, 0 failed');
+  console.log(failed?failed+' failed':'12 passed, 0 failed');
   process.exitCode=failed?1:0;
 })();

@@ -1,8 +1,8 @@
-# Pakka?
+# Bareeki
 
-**The agent says "no fee". The paper says ₹2,000. Pakka? shows you the line.**
+**The agent says "no fee". The paper says ₹2,000. Bareeki shows you the line, and helps you get the truth in writing.**
 
-Say or type what a loan or insurance agent promised, add a photo of the paper, and see which promises are really in writing. The pitch can be in Hindi and the paper in English.
+*Bareeki* (बारीकी) means fine detail. Say or type what a loan or insurance agent promised, add a photo of the paper, and see which promises are really there. Then send the agent a message asking them to confirm the rest in writing, before you sign. The pitch can be in Hindi and the paper in English.
 
 **[Try it live](https://pakka-0iod.onrender.com)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
 
@@ -14,13 +14,22 @@ Say or type what a loan or insurance agent promised, add a photo of the paper, a
 1. Open [the site](https://pakka-0iod.onrender.com). On free hosting, the first visit can take up to a minute.
 2. Select **Check promises**. The fictional loan is already filled in, and this runs the real Sarvam models.
 3. Open the red card to see the exact line that contradicts the agent, and a question to ask.
-4. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
+4. Scroll to **Get it in writing** for a ready message to the agent.
+5. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
 
 Use fictional or redacted text only. Checks, files and recordings go to Sarvam.
 
 | On a phone, in Tamil | What the loan really costs |
 | --- | --- |
 | <img src="docs/screens/tamil-phone.png" width="280" alt="The Tamil sample on a phone: one promise contradicted, one supported and one not mentioned"> | <img src="docs/screens/calculator.png" width="520" alt="A loan of ₹1,00,000 with a ₹2,000 fee and 12 payments of ₹8,885 has an effective annual rate of 17.06%"> |
+
+## Get it in writing
+
+<img src="docs/screens/in-writing.png" width="560" alt="A Hindi message to the agent. It lists three promises, quotes the lines of the document that contradict two of them, asks where the third is written, and says the decision will follow the written reply. Buttons: Open in WhatsApp, Copy message.">
+
+A verdict alone does not protect anyone. Bareeki turns every contradicted, missing or unclear promise into one polite message, with the exact promise and the exact line. It is written in English, Hindi, Tamil or Telugu to match the pitch, and in English for other languages.
+
+Code builds the message from checked text. No model writes it, so an amount cannot change on the way. You can edit it, and only you can send it.
 
 ## What each Sarvam product does
 
@@ -43,6 +52,8 @@ flowchart TB
     R --> G{Confident, with a matching line?}
     G -->|yes| K[Report with the exact line]
     G -->|no| N[Needs review]
+    K --> W[Message asking the agent to confirm in writing]
+    N --> W
 ```
 
 **The models are never the last word.** Code copies the quoted line from the document, so it cannot be invented. If 105B changes an amount or drops a word like "no", the original sentence is checked instead. A suggested question is replaced if it changes an amount, or drops something like "plus GST" or "non-refundable".
@@ -52,7 +63,7 @@ flowchart TB
 | Check | Result |
 | --- | --- |
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
-| Project tests, offline | 102 passing |
+| Project tests, offline | 103 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. Real policies, photographed paper and noisy rooms have not been tested yet.
 
@@ -79,7 +90,7 @@ Use Node.js 22.13 or newer. No dependencies or install step are required.
 npm start
 ```
 
-Open [Pakka? on this computer](http://127.0.0.1:4173). Run this way, the server only accepts connections from this computer. The app opens in **Demo mode** even if a key is available.
+Open [Bareeki on this computer](http://127.0.0.1:4173). Run this way, the server only accepts connections from this computer. The app opens in **Demo mode** even if a key is available.
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
@@ -110,7 +121,7 @@ Text imports use your browser. Checks are limited to 1,600 pitch characters and 
 
 ## How evidence works
 
-Sarvam 105B lists the promises. In testing it sometimes changed an amount while copying or returned cut-off output, so its text is never trusted: unless a promise is an exact copy of the whole sentence, the original sentence is checked instead. Even one dropped word, such as "no", could reverse it. A sentence is split only when English promises joined by commas or "and" can each stand alone. Suggested questions that repeat the promise, have no words, switch language, or change an amount, sign, currency, scale (lakh, crore), unit or period (month, year) are replaced. Each amount must also stay with its own subject, period, condition and customer group: from "The processing fee is ₹500 and insurance is free", a question may not ask whether the insurance is ₹500 or the fee is zero. Words that change what an amount means must survive too: "not", "non-refundable", "plus GST", "for each missed payment" and "total" may not be reversed, dropped or added. When Pakka cannot tie an amount to a subject, it does not use the question. Rejected questions are replaced with a neutral one in the language of the pitch. Amounts are compared by value, so "₹5k" matches "₹5,000" and "12 months" matches "one year". Ambiguous forms such as "₹5m" must match as written. A line break, semicolon or full stop does not separate a promise from a fragment that limits it, such as "Limited to the first month". Lines become separate promises only when each reads as a complete statement; otherwise they are checked together. These are wording rules, not full grammar, so unusual phrasing can still be split or joined wrongly. Prism then compares each promise with the whole document and picks a verdict and a line number. Documents over 200 lines are searched in groups. If several groups offer a line but the final choice rejects them all, the promise goes to review. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers, line choices below 0.5 and verdicts below 0.85 trigger review. Prism does not see neighbouring sentences, so a condition stated in a separate sentence is judged on its own. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
+Sarvam 105B lists the promises. In testing it sometimes changed an amount while copying or returned cut-off output, so its text is never trusted: unless a promise is an exact copy of the whole sentence, the original sentence is checked instead. Even one dropped word, such as "no", could reverse it. A sentence is split only when English promises joined by commas or "and" can each stand alone. Suggested questions that repeat the promise, have no words, switch language, or change an amount, sign, currency, scale (lakh, crore), unit or period (month, year) are replaced. Each amount must also stay with its own subject, period, condition and customer group: from "The processing fee is ₹500 and insurance is free", a question may not ask whether the insurance is ₹500 or the fee is zero. Words that change what an amount means must survive too: "not", "non-refundable", "plus GST", "for each missed payment" and "total" may not be reversed, dropped or added. When Bareeki cannot tie an amount to a subject, it does not use the question. Rejected questions are replaced with a neutral one in the language of the pitch. Amounts are compared by value, so "₹5k" matches "₹5,000" and "12 months" matches "one year". Ambiguous forms such as "₹5m" must match as written. A line break, semicolon or full stop does not separate a promise from a fragment that limits it, such as "Limited to the first month". Lines become separate promises only when each reads as a complete statement; otherwise they are checked together. These are wording rules, not full grammar, so unusual phrasing can still be split or joined wrongly. Prism then compares each promise with the whole document and picks a verdict and a line number. Documents over 200 lines are searched in groups. If several groups offer a line but the final choice rejects them all, the promise goes to review. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers, line choices below 0.5 and verdicts below 0.85 trigger review. Prism does not see neighbouring sentences, so a condition stated in a separate sentence is judged on its own. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
 
 A scan is accepted only if the job, and every page, has the status `completed` that [Sarvam documents](https://docs.sarvam.ai/doc-ai/parse/response-format). A missing or malformed status is rejected. Scanned tables are converted to one line per row, with cells separated by `|`, so a single fee or EMI row can be cited. Merged cells are repeated on each row they cover. OCR may misread numbers or tables. Multiple clauses can interact. A model can miss part of a sentence, select the wrong passage or be influenced by instructions inside the text. Generated follow-up questions can also be wrong. Verify the original. This is a document-reading aid and does not recommend products or establish legal rights.
 
@@ -119,10 +130,12 @@ The calculator uses principal less the upfront deduction as the initial inflow. 
 ## Verification
 
 - `npm test` runs offline tests covering all three examples, altered inputs, missing citations, uncertain responses, service failures, incomplete pages, scanned tables, reworded or altered claims, long documents, API request formats, HTTP boundaries, scoring and the cash-flow calculation.
-- `npm run demo` produces `artifacts/Pakka.html`, a single-file offline build. It contains no server or secret. Open the HTML in a browser.
+- `npm run demo` produces `artifacts/Bareeki.html`, a single-file offline build. It contains no server or secret. Open the HTML in a browser.
 - `node association-check.mjs` tests random subjects, amounts, languages and conditions, and counts wrong pairings accepted and right ones refused.
 - `node browser-check.cjs` checks the calculator warning and line breaks in the web app and the offline build. It needs Playwright and Chrome, which this project does not install.
 - `npm run evaluate` is optional and **uses live credits**. It sends only the 16 fictional documents in `cases.mjs`, about 33 calls, and compares 58 hand-labelled promises by verdict and cited line. It fails on a wrong, omitted or extra finding or an unchecked document. Results sent to review are counted separately, along with citations, altered text, follow-up questions, fallbacks and response times. Add `--questions` to list every question. Use `npm run evaluate -- tuning` while changing prompts or thresholds, and `held-out` only to confirm a finished change. This is a small synthetic check, not a real-world accuracy benchmark.
+
+The project was first called Pakka?, so its links and some internal names still use that word.
 
 ## Privacy and deployment
 

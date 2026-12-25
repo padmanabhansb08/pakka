@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest } from './core.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
@@ -124,8 +124,8 @@ function renderItem(item,open) {
     const block=node('div','excerpt');
     const title=node('div','lineTitle');
     const prefix=item.verdict==='review'?'Possible match':'Written terms';
-    const page = $('terms').value.split(/\r?\n/).slice(0,item.line).reverse().find(s=>/^\[Page \d+\]$/.test(s));
-    title.append(icon('file'),prefix+(page?' · '+page.slice(1,-1):'')+' · Line '+item.line);
+    const page = pageOf($('terms').value,item.line);
+    title.append(icon('file'),prefix+(page?' · Page '+page:'')+' · Line '+item.line);
     const quote=node('blockquote');
     const match=live || item.verdict==='review' ? null :
       /₹[\d,]+|not guaranteed|only after five years|within 30 days/.exec(item.quote);
@@ -178,8 +178,26 @@ function show(items,note='') {
   ran=note;
   filter='all';
   render();
+  const request=writtenRequest(items,$('terms').value);
+  $('writing').hidden=!request;
+  $('message').value=request;
+  linkMessage();
   busy(false);
 }
+// Opening WhatsApp only fills in the text. The user picks the contact and sends it.
+function linkMessage() {
+  const url='https://wa.me/?text='+encodeURIComponent($('message').value);
+  const fits=url.length<8000;
+  $('whatsapp').hidden=!fits;
+  if(fits) $('whatsapp').href=url; else $('whatsapp').removeAttribute('href');
+  $('writingNote').textContent=fits?'This opens WhatsApp with your message filled in. The agent gets nothing until you choose a contact and send it.':'This message is too long to open in WhatsApp. Copy it instead.';
+}
+$('message').oninput=linkMessage;
+$('copy').onclick=async ()=>{
+  try {await navigator.clipboard.writeText($('message').value);}
+  catch {$('message').select();if(!document.execCommand('copy')) {$('writingNote').textContent='Could not copy. Select the text and copy it yourself.';return;}}
+  $('writingNote').textContent='Copied. Paste it into a message to the agent.';
+};
 function checkLength() {
   const problem=lengthProblem($('pitch').value,$('terms').value);
   $('lengthNote').hidden=!problem;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { examples, localCheck, loanCost, speechLanguage } from '../public/core.mjs';
+import { examples, localCheck, loanCost, speechLanguage, writtenRequest } from '../public/core.mjs';
 import { sarvam, decide, readPages } from '../sarvam.mjs';
 import { makeServer } from '../server.mjs';
 
@@ -136,6 +136,22 @@ test('the report voice follows the script of the promises',()=>{
   assert.equal(speechLanguage(['ఈఎంఐ ₹4,500']),'te-IN');
   assert.equal(speechLanguage(['बीमा मुफ्त मिलेगा','Free insurance']),'en-IN');
   assert.equal(speechLanguage([]),'en-IN');
+});
+test('the written request copies each promise and line exactly, in the language of the pitch',()=>{
+  const terms='[Page 1]\nTerms\n[Page 2]\nProcessing fee | ₹2,000 plus GST';
+  const row=(claim,verdict,line)=>({claim,verdict,line,quote:line?terms.split('\n')[line-1]:''});
+  const text=writtenRequest([row('No\nprocessing fee','contradicted',4),row('EMI is ₹8,885','supported',4),row('Free insurance','missing'),row('Low rate','review')],terms);
+  assert.match(text,/^Hello\. Before I sign/);
+  assert.ok(text.includes('1. You said: “No processing fee”\nThe document says (page 2, line 4): “Processing fee | ₹2,000 plus GST”\nWhich one is correct?'));
+  assert.ok(text.includes('2. You said: “Free insurance”\nI could not find this'));assert.ok(text.includes('3. You said: “Low rate”\nThis is not clear'));
+  assert.equal(text.includes('8,885'),false);
+  assert.equal(writtenRequest([row('EMI is ₹8,885','supported',4)],terms),'');assert.equal(writtenRequest([],terms),'');
+  for(const [claim,start,said] of [['बीमा मुफ्त मिलेगा','नमस्ते','आपने कहा था'],['இலவசக் காப்பீடு உண்டு','வணக்கம்','நீங்கள் சொன்னது'],['బీమా ఉచితం','నమస్తే','మీరు చెప్పింది'],['বীমা বিনামূল্যে','Hello','You said']]) {
+    const local=writtenRequest([row(claim,'contradicted',4),row(claim,'missing'),row(claim,'review')],terms);
+    assert.ok(local.startsWith(start)&&local.includes(said+': “'+claim+'”')&&local.includes('₹2,000 plus GST'),claim);assert.doesNotMatch(local,/undefined/);
+  }
+  // A page number applies only after its heading.
+  assert.match(writtenRequest([{claim:'No fee',verdict:'contradicted',line:1,quote:'Fee ₹5'}],'Fee ₹5'),/\(line 1\)/);
 });
 test('mock speech in, document parse + polling, speech out',async()=>{
   const {client,requests}=fake(path=>({

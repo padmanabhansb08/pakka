@@ -1,5 +1,5 @@
 {
-  "name": "pakka-check",
+  "name": "bareeki",
   "version": "0.1.0",
   "description": "Compare sales promises with written terms, with exact supporting excerpts.",
   "type": "module",

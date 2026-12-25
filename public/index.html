@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f8f7f3">
-<title>Pakka? — Check the fine print</title>
+<title>Bareeki — Check the fine print</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='13' fill='%23ed542e'/%3E%3Cpath d='M10 21l9 9 15-17' fill='none' stroke='white' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <nav class="wrap" aria-label="Main">
-    <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 13C3 5 10 2 20 2s17 3 17 14v4c0 10-6 14-16 14h-6L6 39l1-9C3 27 3 23 3 19Z" fill="#f4532a"/><path d="m11 18 6 6 12-13" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.9"/></svg>Pakka<span>?</span></div>
+    <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 13C3 5 10 2 20 2s17 3 17 14v4c0 10-6 14-16 14h-6L6 39l1-9C3 27 3 23 3 19Z" fill="#f4532a"/><path d="m11 18 6 6 12-13" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.9"/></svg>Bareeki<span>.</span></div>
     <div class="actions">
       <button id="mode" class="mode" title="Change analysis mode"><i></i><span>Demo mode</span><b data-icon="down"></b></button>
       <button id="help" class="help" aria-label="How it works"><b data-icon="help"></b><span>How it works</span></button>
@@ -77,6 +77,13 @@
       <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
       <div id="results"></div>
       <p id="reportNote"></p>
+      <section id="writing" class="panel" aria-labelledby="writingTitle" hidden>
+        <h3 id="writingTitle"><b data-icon="chat"></b>Get it in writing</h3>
+        <p>Ask the agent to confirm these points before you sign. You can edit the message.</p>
+        <textarea id="message" rows="9" aria-label="Message to the agent" autocomplete="off" spellcheck="false"></textarea>
+        <div class="actions"><a id="whatsapp" class="black" target="_blank" rel="noopener noreferrer">Open in WhatsApp</a><button id="copy" class="mini">Copy message</button></div>
+        <small id="writingNote" role="status"></small>
+      </section>
     </section>
   </section>
   <details id="calculator" class="panel">
@@ -94,7 +101,7 @@
       <small>Effective annual rate compounds the monthly cash-flow rate over 12 months. The lender’s disclosed APR may differ.</small>
     </div>
   </details>
-  <footer><span>For document review only. Verify the original before signing.</span><span id="footer">Pakka? &nbsp; / &nbsp; Sample data</span></footer>
+  <footer><span>For document review only. Verify the original before signing.</span><span id="footer">Bareeki &nbsp; / &nbsp; Sample data</span></footer>
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle">
   <div class="sectionHead"><h2 id="dialogTitle"></h2><button class="square" id="close" aria-label="Close"><b data-icon="close"></b></button></div>

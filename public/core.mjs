@@ -76,6 +76,35 @@ export function lengthProblem(pitch, terms) {
 export function linesOf(text) {
   return text.split(/\r?\n/).map((text, index) => ({ line: index + 1, text })).filter(row => row.text.trim());
 }
+export const pageOf = (terms, line) => terms.split(/\r?\n/).slice(0, line).reverse().map(s => /^\[Page (\d+)\]$/.exec(s)?.[1]).find(Boolean);
+
+// The message is built from the checked promise and the document's own line. No model writes
+// it, so an amount cannot change on the way to the agent.
+const letters = {
+  'en-IN':{ start:'Hello. Before I sign, please confirm these points in writing:', said:'You said', says:'The document says', page:'page', line:'line',
+    contradicted:'Which one is correct?', missing:'I could not find this in the document. Please show me where it is written, or confirm it in writing.',
+    review:'This is not clear to me in the document. Please explain it in writing.', end:'I will decide after I get your written reply. Thank you.' },
+  'hi-IN':{ start:'नमस्ते। हस्ताक्षर करने से पहले कृपया ये बातें लिखित में पक्की कर दें:', said:'आपने कहा था', says:'दस्तावेज़ में लिखा है', page:'पेज', line:'लाइन',
+    contradicted:'इनमें से सही क्या है?', missing:'यह मुझे दस्तावेज़ में नहीं मिला। कृपया दिखाएं कि यह कहाँ लिखा है, या इसे लिखित में पक्का करें।',
+    review:'दस्तावेज़ में यह बात मुझे साफ़ नहीं है। कृपया लिखित में समझाएं।', end:'आपका लिखित जवाब मिलने के बाद ही फ़ैसला होगा। धन्यवाद।' },
+  'ta-IN':{ start:'வணக்கம். கையெழுத்திடும் முன், இவற்றை எழுத்துப்பூர்வமாக உறுதிப்படுத்துங்கள்:', said:'நீங்கள் சொன்னது', says:'ஆவணத்தில் உள்ளது', page:'பக்கம்', line:'வரி',
+    contradicted:'இவற்றில் எது சரி?', missing:'இது ஆவணத்தில் எனக்குக் கிடைக்கவில்லை. எங்கே எழுதப்பட்டுள்ளது என்று காட்டுங்கள், அல்லது எழுத்துப்பூர்வமாக உறுதிப்படுத்துங்கள்.',
+    review:'ஆவணத்தில் இது எனக்குத் தெளிவாக இல்லை. எழுத்துப்பூர்வமாக விளக்குங்கள்.', end:'உங்கள் எழுத்துப்பூர்வமான பதிலுக்குப் பிறகே முடிவு செய்வேன். நன்றி.' },
+  'te-IN':{ start:'నమస్తే. సంతకం చేసే ముందు, దయచేసి ఈ విషయాలను రాతపూర్వకంగా నిర్ధారించండి:', said:'మీరు చెప్పింది', says:'పత్రంలో ఉన్నది', page:'పేజీ', line:'లైన్',
+    contradicted:'వీటిలో ఏది సరైనది?', missing:'ఇది నాకు పత్రంలో కనిపించలేదు. ఎక్కడ రాసి ఉందో చూపించండి, లేదా రాతపూర్వకంగా నిర్ధారించండి.',
+    review:'పత్రంలో ఇది నాకు స్పష్టంగా లేదు. దయచేసి రాతపూర్వకంగా వివరించండి.', end:'మీ రాతపూర్వక సమాధానం తర్వాతే నిర్ణయం తీసుకుంటాను. ధన్యవాదాలు.' }
+};
+export function writtenRequest(items, terms) {
+  const open = items.filter(item => item.verdict !== 'supported');
+  if (!open.length) return '';
+  const t = letters[speechLanguage(items.map(item => item.claim))] || letters['en-IN'];
+  return [t.start, ...open.map((item, i) => {
+    const page = item.quote && pageOf(terms, item.line);
+    return [(i + 1) + '. ' + t.said + ': “' + item.claim.replace(/\s+/g, ' ') + '”',
+      ...(item.quote ? [t.says + ' (' + (page ? t.page + ' ' + page + ', ' : '') + t.line + ' ' + item.line + '): “' + item.quote.trim() + '”'] : []),
+      t[item.verdict]].join('\n');
+  }), t.end].join('\n\n');
+}
 export function exampleFor(doc) {
   return Object.values(examples).find(sample => sample.terms === doc.trim());
 }
