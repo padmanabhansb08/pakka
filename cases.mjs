@@ -1,0 +1,66 @@
+// Fictional, hand-labelled documents for the live evaluation. Each entry in `want`
+// is [verdict, line] for one sentence of the pitch, in order. Lines count from one.
+// "tuning" cases were used while choosing prompts and thresholds. "held-out" cases
+// were not, so report those separately and do not adjust prompts to fit them.
+import { examples } from './public/core.mjs';
+
+const filler = (from, to) => Array.from({length:to-from+1}, (_, i) => 'Branch ' + (from+i) + ' | Counter hours 10 am to 4 pm');
+
+export const cases = {
+  loan: {split:'tuning', ...examples.loan, want:[['contradicted',2],['supported',3],['missing',0]]},
+  policy: {split:'tuning', ...examples.policy, want:[['contradicted',1],['contradicted',2],['supported',3]]},
+  tamil: {split:'tuning', ...examples.tamil, want:[['contradicted',2],['supported',3],['missing',0]]},
+  goldLoan: {split:'tuning',
+    pitch:'Interest is only 9% a year. There is no penalty for closing early. Your gold is fully insured. You can pay in 24 months.',
+    terms:'Key Fact Statement\nCharge | Amount\nInterest rate | 18% per annum\nForeclosure charge | 3% of outstanding principal\nTenure | 24 months\nPledged ornaments are stored at the branch vault.\nOverdue notice charge | ₹250',
+    want:[['contradicted',3],['contradicted',4],['missing',0],['supported',5]]},
+  hindiHealth: {split:'tuning',
+    pitch:'पहले दिन से सभी बीमारियां कवर हैं। कैशलेस इलाज मिलेगा। प्रीमियम कभी नहीं बढ़ेगा।',
+    terms:'1. पहले 30 दिनों में केवल दुर्घटना का इलाज कवर होगा।\n2. नेटवर्क अस्पतालों में कैशलेस इलाज उपलब्ध है।\n3. कंपनी हर नवीनीकरण पर प्रीमियम बदल सकती है।\n4. शिकायत के लिए शाखा से संपर्क करें।',
+    want:[['contradicted',1],['supported',2],['contradicted',3]]},
+  creditCard: {split:'tuning',
+    pitch:'The card is free for life. You get four lounge visits every quarter. Interest is 3.5% a month. Fuel surcharge is waived everywhere.',
+    terms:'Annual fee: nil in year 1, ₹999 from year 2 onwards.\nLounge access: 4 complimentary visits per calendar quarter at domestic airports.\nFinance charges: 3.5% per month on the outstanding balance.\nCash advance fee: 2.5% of the amount withdrawn.',
+    want:[['contradicted',1],['supported',2],['supported',3],['missing',0]]},
+  deposit: {split:'tuning',
+    pitch:'You will earn 7.25% a year. You can break the deposit without any penalty. The minimum deposit is ₹10,000. Your deposit is insured up to ₹5,00,000.',
+    terms:'Interest rate: 7.25% per annum, paid at maturity.\nPremature withdrawal: 1% penalty on the applicable rate.\nMinimum deposit: ₹25,000.\nDeposits are covered by DICGC insurance up to ₹5,00,000 per depositor.',
+    want:[['supported',1],['contradicted',2],['contradicted',3],['supported',4]]},
+  hindiLoan: {split:'tuning',
+    pitch:'ब्याज दर 11% सालाना है। समय से पहले लोन बंद करने पर कोई शुल्क नहीं है। पहली किस्त तीन महीने बाद देनी होगी। मोबाइल फोन मुफ्त मिलेगा।',
+    terms:'ब्याज दर: 11% प्रति वर्ष।\nसमय से पहले लोन बंद करने पर बकाया राशि का 4% शुल्क लगेगा।\nपहली किस्त लोन मिलने के 30 दिन बाद देय होगी।',
+    want:[['supported',1],['contradicted',2],['contradicted',3],['missing',0]]},
+  health: {split:'tuning',
+    pitch:'There is no waiting period. Room rent has no limit. Cashless treatment is available at network hospitals. The premium is ₹14,200 a year.',
+    terms:'Policy premium: ₹14,200 per year including taxes.\nPre-existing diseases are covered after 36 months.\nRoom rent is capped at 1% of the sum insured per day.\nCashless treatment is available at network hospitals.',
+    want:[['contradicted',2],['contradicted',3],['supported',4],['supported',1]]},
+
+  unitLinked: {split:'held-out',
+    pitch:'The first-year charge is zero. You can switch funds four times a year for free. Your money is locked in for three years. Life cover is ₹10,00,000.',
+    terms:'Premium allocation charge: 6% of premium in year 1, 4% in year 2.\nFour free fund switches are allowed each policy year.\nLock-in period: five years from the start date.\nSum assured on death: ₹10,00,000.',
+    want:[['contradicted',1],['supported',2],['contradicted',3],['supported',4]]},
+  homeLoan: {split:'held-out',
+    pitch:'The rate is fixed for the full tenure. There is no prepayment charge. We will refund the stamp duty. The tenure is 20 years.',
+    terms:'Loan tenure: 240 months.\nInterest is floating and linked to the repo rate.\nNo prepayment charges apply to this loan.\nLogin fee: ₹5,000, non-refundable.',
+    want:[['contradicted',2],['supported',3],['missing',0],['supported',1]]},
+  bikeLoan: {split:'held-out',
+    pitch:'Down payment is only ₹5,000. The EMI is ₹3,250. Road tax is included. There is no late fee.',
+    terms:'Particulars | Amount\nDown payment | ₹15,000\nMonthly instalment | ₹3,250 x 36\nDocumentation charge | ₹1,180\nLate payment charge | ₹450 per instance',
+    want:[['contradicted',2],['supported',3],['missing',0],['contradicted',5]]},
+  tamilLoan: {split:'held-out',
+    pitch:'வட்டி விகிதம் ஆண்டுக்கு 10%. முன்கூட்டியே கடனை அடைத்தால் கட்டணம் இல்லை. கடன் காலம் 24 மாதங்கள். முதல் தவணை இலவசம்.',
+    terms:'கடன் காலம்: 24 மாதங்கள்.\nவட்டி விகிதம்: ஆண்டுக்கு 16%.\nமுன்கூட்டியே கடனை அடைத்தால் நிலுவைத் தொகையில் 3% கட்டணம்.',
+    want:[['contradicted',2],['contradicted',3],['supported',1],['missing',0]]},
+  hindiLife: {split:'held-out',
+    pitch:'दावा 7 दिन में मिल जाएगा। पॉलिसी 15 दिन में रद्द कर सकते हैं। हर साल बोनस पक्का है। प्रीमियम ₹12,000 सालाना है।',
+    terms:'वार्षिक प्रीमियम: ₹12,000।\nपॉलिसी मिलने के 15 दिन के भीतर उसे रद्द किया जा सकता है।\nबोनस कंपनी के मुनाफे पर निर्भर है और इसकी गारंटी नहीं है।\nदावे का निपटान सभी दस्तावेज मिलने के 30 दिन के भीतर होगा।',
+    want:[['contradicted',4],['supported',2],['contradicted',3],['supported',1]]},
+  teluguLoan: {split:'held-out',
+    pitch:'ప్రాసెసింగ్ ఫీజు ₹500 మాత్రమే. ఈఎంఐ ₹4,500. ముందుగా రుణం మూసివేస్తే ఛార్జీ లేదు.',
+    terms:'ప్రాసెసింగ్ ఫీజు: ₹2,500.\nనెలవారీ ఈఎంఐ: ₹4,500.\nముందుగా రుణం మూసివేస్తే 2% ఛార్జీ వర్తిస్తుంది.',
+    want:[['contradicted',1],['supported',2],['contradicted',3]]},
+  longDocument: {split:'held-out',
+    pitch:'There is no processing fee. The EMI is ₹6,400. Free accident cover is included.',
+    terms:[...filler(1,149),'Processing fee | ₹3,500 deducted upfront',...filler(151,289),'Monthly instalment | ₹6,400',...filler(291,310)].join('\n'),
+    want:[['contradicted',150],['supported',290],['missing',0]]}
+};

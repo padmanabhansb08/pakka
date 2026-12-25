@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { examples, localCheck, loanCost } from '../public/core.mjs';
+import { examples, localCheck, loanCost, speechLanguage } from '../public/core.mjs';
 import { sarvam, decide, readPages } from '../sarvam.mjs';
 import { makeServer } from '../server.mjs';
 
@@ -66,22 +66,76 @@ function fake(assertions) {
   },async()=>{});
   return {client,requests};
 }
+const line=(id,p=.95)=>({type:'choice',choice:id,probabilities:{[id]:p}});
 test('105B + Prism contract uses original evidence, blocks invented lines and restores missed pitch sentences',async()=>{
   const {client,requests}=fake(path=>path==='/v2/chat/completions'?
-    {choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',line:2,quote:'fabricated'},{claim:'100% safe',line:500},{claim:'Made up',line:1}]})}}]}:
-    {answers:{c0:ok,c1:ok}});
+    {choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?',quote:'fabricated'},{claim:'100% safe',question:'Safe?'},{claim:'Made up',question:'Really?'}]})}}]}:
+    {answers:{v0:ok,l0_0:line('L2'),v1:ok,l1_0:line('L500')}});
   const r=await client.check({pitch:'No fee. 100% safe. First month free.',terms:'Pay monthly.\n'+row.text});
   assert.deepEqual(requests.map(r=>r.path),['/v2/chat/completions','/v2/systemone']);
   assert.equal(requests[0].data.model,'sarvam-105b');
   assert.equal(requests[1].data.model,'sarvam-prism');
-  assert.equal(requests[1].data.questions.c0.type,'choice');
+  assert.equal(requests[0].data.response_format.type,'json_schema');
+  assert.deepEqual(Object.keys(requests[1].data.questions),['v0','l0_0','v1','l1_0','v2','p2','l2_0']);
+  assert.deepEqual(Object.keys(requests[1].data.questions.l0_0.criteria),['none','L1','L2']);
+  assert.equal(JSON.stringify(requests[1].data.state).includes('No fee'),false);
   assert.equal(r[0].quote,row.text);
   assert.deepEqual(r.map(c=>c.verdict),['contradicted','review','review']);
 });
-test('malformed extraction and service failure never trigger offline answers',async()=>{
+test('a verdict without a matching or confident line is sent to review',async()=>{
+  const missing={choice:'missing',probabilities:{missing:.94,supported:.02,review:.02,contradicted:.02}};
+  for(const [v,l,expected] of [[ok,line('L1'),'contradicted'],[ok,line('none'),'review'],[ok,line('L1',.4),'review'],[ok,undefined,'review'],
+    [missing,line('none'),'missing'],[missing,line('L1'),'review'],[undefined,line('L1'),'review']]) {
+    const {client}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?'}]})}}]}:{answers:{v0:v,l0_0:l}});
+    assert.equal((await client.check({pitch:'No fee.',terms:row.text}))[0].verdict,expected);
+  }
+});
+test('long documents are searched in groups, then the best line is chosen from their text',async()=>{
+  const terms=Array.from({length:450},(_,i)=>'Clause '+(i+1)).join('\n');
+  let round=0;
+  const {client,requests}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?'}]})}}]}:
+    round++?{answers:{f0:line('L450')}}:{answers:{v0:ok,l0_0:line('L7'),l0_1:line('none'),l0_2:line('L450')}});
+  const [found]=await client.check({pitch:'No fee.',terms});
+  assert.deepEqual([found.verdict,found.line,found.quote],['contradicted',450,'Clause 450']);
+  assert.ok(Object.values(requests[1].data.questions).every(q=>Object.keys(q.criteria).length<=255));
+  assert.deepEqual(requests[2].data.questions.f0.criteria,{none:'No line addresses the subject of this promise',L7:'Clause 7',L450:'Clause 450'});
+});
+test('altered, skipped or cut-off promises are checked using the original sentence',async()=>{
+  const pitch='Good morning. Cover is ₹5,00,000.', terms='Cover is ₹5,00,000.';
+  const supported={choice:'supported',probabilities:{supported:.94,contradicted:.02,review:.02,missing:.02}};
+  for(const content of ['{"claims":[{"claim":"Cover is',JSON.stringify({claims:[{claim:'Cover is ₹5,000,000.',question:'Is it ₹5,000,000?'}]}),'{"claims":[]}']) {
+    const {client,requests}=fake(path=>path.includes('chat')?{choices:[{message:{content}}]}:
+      {answers:{v0:supported,p0:{noul:.97},l0_0:line('L1'),v1:supported,p1:{noul:.03},l1_0:line('L1')}});
+    const found=await client.check({pitch,terms});
+    assert.deepEqual(found.map(r=>[r.claim,r.verdict]),[['Good morning','review'],['Cover is ₹5,00,000','supported']]);
+    assert.equal(JSON.stringify([found,requests[1].data]).includes('5,000,000'),false);
+  }
+});
+test('a dropped condition brings back the whole sentence, while joined promises stay separate',async()=>{
+  const run=async(pitch,claims)=>{
+    const {client}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:claims.map(claim=>({claim,question:'Why?'}))})}}]}:{answers:{}});
+    return (await client.check({pitch,terms:row.text})).map(r=>r.claim);
+  };
+  assert.deepEqual(await run('There is no fee if you pay yearly.',['There is no fee']),['There is no fee if you pay yearly']);
+  assert.deepEqual(await run('EMI is 9. EMI is 900.',['EMI is 9']),['EMI is 9','EMI is 900']);
+  assert.deepEqual(await run('There is no fee and insurance is free.',['There is no fee','insurance is free']),['There is no fee','insurance is free']);
+});
+test('a follow-up question cannot introduce a different amount',async()=>{
+  const {client}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'Interest is 3.5%',question:'Is the interest 3.0%?'},{claim:'EMI is 900',question:'Is the EMI 900?'}]})}}]}:
+    {answers:{v0:ok,l0_0:line('L1'),v1:ok,l1_0:line('L1')}});
+  assert.deepEqual((await client.check({pitch:'Interest is 3.5%. EMI is 900.',terms:row.text})).map(r=>r.question),['Which clause covers this promise and its conditions?','Is the EMI 900?']);
+});
+test('too many statements and service failure never trigger offline answers',async()=>{
   const {client}=fake(()=>({choices:[{message:{content:'not JSON'}}]}));
-  await assert.rejects(client.check(examples.loan),/extract a complete/);
+  await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:31},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);
   await assert.rejects(sarvam('sample',async()=>new Response('secret',{status:403})).check(examples.loan),/rejected the key/);
+});
+test('the report voice follows the script of the promises',()=>{
+  assert.equal(speechLanguage(['बीमा मुफ्त मिलेगा','EMI ₹8,885 है']),'hi-IN');
+  assert.equal(speechLanguage(['இலவசக் காப்பீடு உண்டு']),'ta-IN');
+  assert.equal(speechLanguage(['ఈఎంఐ ₹4,500']),'te-IN');
+  assert.equal(speechLanguage(['बीमा मुफ्त मिलेगा','Free insurance']),'en-IN');
+  assert.equal(speechLanguage([]),'en-IN');
 });
 test('mock speech in, document parse + polling, speech out',async()=>{
   const {client,requests}=fake(path=>({
@@ -97,6 +151,10 @@ test('mock speech in, document parse + polling, speech out',async()=>{
   assert.equal(requests[1].data.get('output_format'),'json');
   assert.equal((await client.speak({text:'Check'})).audio,'UklGRg==');
   assert.equal(requests.at(-1).data.model,'bulbul:v4-flash');
+  for(const [language,sent] of [['hi-IN','hi-IN'],['te-IN','te-IN'],['xx','en-IN'],[undefined,'en-IN']]) {
+    await client.speak({text:'Check',language});
+    assert.equal(requests.at(-1).data.language_code,sent);
+  }
 });
 async function listen(t,key,service) {
   const s=makeServer(key,service);

@@ -6,8 +6,8 @@ import { tableText } from '../tables.mjs';
 const verdict={choice:'contradicted',probabilities:{contradicted:.97,supported:.01,review:.01,missing:.01}};
 function checker(claim) {
   return sarvam('sample',async url=>Response.json(url.includes('chat') ?
-    {choices:[{finish_reason:'stop',message:{content:JSON.stringify({claims:[{claim,line:1,question:'What is the fee?'}]})}}]} :
-    {answers:{c0:verdict}}));
+    {choices:[{finish_reason:'stop',message:{content:JSON.stringify({claims:[{claim,question:'What is the fee?'}]})}}]} :
+    {answers:{v0:verdict,l0_0:{choice:'L1',probabilities:{L1:.95}}}}));
 }
 const terms='A processing fee of ₹2,000 is deducted upfront.';
 

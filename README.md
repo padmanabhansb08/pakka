@@ -35,15 +35,15 @@ Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch 
 | --- | --- | --- |
 | Record | [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) | Audio up to 25 seconds after you confirm permission |
 | Upload a scan | [Document AI Parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse) | One PNG, JPEG or PDF up to 8 MB |
-| Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch and numbered terms to extract claims and candidate citations |
-| Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Claims, cited line numbers, original pitch and all supplied terms for classification |
+| Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch, to list its promises and suggest questions |
+| Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
 
-Text imports use your browser. Live checks are limited to 1,600 pitch characters, 18,000 document characters and ten extracted claims. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
+Text imports use your browser. Live checks are limited to 1,600 pitch characters, 18,000 document characters and 30 statements. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
 
 ## How evidence works
 
-The model selects a line number. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers and top-choice probabilities below 0.85 trigger review. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
+Sarvam 105B lists the promises. In testing it sometimes changed an amount while copying or returned cut-off output, so its text is never trusted: if a promise is not an exact copy, is skipped or loses a condition, the original sentence is checked instead. Suggested questions with a new number are replaced. Prism then compares each promise with the whole document and picks a verdict and a line number. Documents over 200 lines are searched in groups. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers, line choices below 0.5 and verdicts below 0.85 trigger review. Prism does not see neighbouring sentences, so a condition stated in a separate sentence is judged on its own. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
 
 Scanned tables are converted to one line per row, with cells separated by `|`, so a single fee or EMI row can be cited. Merged cells are repeated on each row they cover. OCR may misread numbers or tables. Multiple clauses can interact. A model can miss part of a sentence, select the wrong passage or be influenced by instructions inside the text. Generated follow-up questions can also be wrong. Verify the original. This is a document-reading aid and does not recommend products or establish legal rights.
 
@@ -51,9 +51,9 @@ The calculator uses principal less the upfront deduction as the initial inflow. 
 
 ## Verification
 
-- `npm test` runs offline tests covering all three examples, altered inputs, missing citations, uncertain responses, service failures, incomplete pages, scanned tables, reworded claims, API request formats, HTTP boundaries, scoring and the cash-flow calculation.
+- `npm test` runs offline tests covering all three examples, altered inputs, missing citations, uncertain responses, service failures, incomplete pages, scanned tables, reworded or altered claims, long documents, API request formats, HTTP boundaries, scoring and the cash-flow calculation.
 - `npm run demo` produces `artifacts/Pakka.html`, a single-file offline build. It contains no server or secret. Open the HTML in a browser.
-- `npm run evaluate` is optional and **uses live credits**. It sends only the three fictional samples, up to three extraction and three classification calls. It reports strict matches for nine expected claims, labels and cited lines, plus unmatched extras. It fails on any discrepancy. Review near-matches by hand. This is a regression check, not a real-world accuracy benchmark.
+- `npm run evaluate` is optional and **uses live credits**. It sends only the 16 fictional documents in `cases.mjs`, about 33 calls, and compares 58 hand-labelled promises by verdict and cited line. It fails on a wrong, omitted or extra finding or an unchecked document. Results sent to review are counted separately. Use `npm run evaluate -- tuning` while changing prompts or thresholds, and `held-out` only to confirm a finished change. This is a small synthetic check, not a real-world accuracy benchmark.
 
 ## Privacy and deployment
 

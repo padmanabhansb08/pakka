@@ -29,6 +29,14 @@ export const questions = {
   review: "Which clause covers this promise and its conditions?"
 };
 
+const scripts = { 'hi-IN':/\p{Script=Devanagari}/u, 'ta-IN':/\p{Script=Tamil}/u, 'te-IN':/\p{Script=Telugu}/u, 'bn-IN':/\p{Script=Bengali}/u,
+  'kn-IN':/\p{Script=Kannada}/u, 'ml-IN':/\p{Script=Malayalam}/u, 'gu-IN':/\p{Script=Gujarati}/u, 'pa-IN':/\p{Script=Gurmukhi}/u, 'od-IN':/\p{Script=Oriya}/u };
+export const speechLanguages = ['en-IN', ...Object.keys(scripts)];
+// Use an Indian-language voice only when every promise is written in that script.
+export function speechLanguage(claims) {
+  return Object.keys(scripts).find(id => claims.length && claims.every(claim => scripts[id].test(claim))) || 'en-IN';
+}
+
 export function linesOf(text) {
   return text.split(/\r?\n/).map((text, index) => ({ line: index + 1, text })).filter(row => row.text.trim());
 }

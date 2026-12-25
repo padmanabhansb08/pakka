@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage } from './core.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
@@ -355,10 +355,12 @@ function stopAudio() {
 }
 $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
-  const tamil = report.every(x=>/[\u0b80-\u0bff]/.test(x.claim));
-  const language=tamil?'ta-IN':'en-IN';
-  const tamilLabels={contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்'};
-  const text=report.map(x=>x.claim+'. '+(tamil?tamilLabels[x.verdict]+'. முகவரிடம் கேளுங்கள். ':labels[x.verdict]+'. Ask the agent. ')+x.question).join(' ');
+  const language=speechLanguage(report.map(x=>x.claim));
+  const spoken={
+    'hi-IN':{contradicted:'दस्तावेज़ इससे अलग बात कहता है',supported:'दस्तावेज़ इसकी पुष्टि करता है',missing:'दस्तावेज़ में इसका ज़िक्र नहीं है',review:'इसे खुद जाँच लें',ask:'एजेंट से पूछें'},
+    'ta-IN':{contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்',ask:'முகவரிடம் கேளுங்கள்'}
+  }[language] || {...labels,ask:'Ask the agent'};
+  const text=report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
   notify();
   const fail=()=>{stopAudio();notify('Audio playback is unavailable. You can still expand each promise to read it.');};
