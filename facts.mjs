@@ -3,7 +3,7 @@
 // the insurance and "free" cannot make the fee zero. Whatever cannot be tied to a subject
 // with confidence is treated as unknown, and an unknown never confirms a different subject.
 import { english, indian, whole, plain, read, lex, wordValues } from './amounts.mjs';
-import { basis, wholeSum, denies, samePolarity, yesNo, presumes } from './meaning.mjs';
+import { basis, withoutBasis, wholeSum, denies, samePolarity, yesNo, presumes } from './meaning.mjs';
 
 // [key, pattern]. A key names what an amount measures.
 const heads = [
@@ -151,7 +151,7 @@ const CONDITION = english('if unless provided subject_to as_long_as so_long_as')
 // "You save ₹500" and "₹500 more than last year" state a difference, not a price.
 const CHANGE = english('drop drops dropped fall falls fell jump jumps grow grows save saves saved saving savings off extra additional more less higher lower cheaper costlier increase increases increased decrease decreased reduce reduces reduced reduction rise rises cut hike') + '|' + indian('बचत छूट ज्यादा ज़्यादा कम अधिक बढ़ घट சேமி அதிக குறை கூடுதல் ఆదా ఎక్కువ తక్కువ అదన');
 function scope(text) {
-  return { change:has(CHANGE, text), phase:has(LATER, text) ? 'later' : has(START, text) ? 'start' : has(ALWAYS, text) ? 'always' : '',
+  return { change:has(CHANGE, withoutBasis(text)), phase:has(LATER, text) ? 'later' : has(START, text) ? 'start' : has(ALWAYS, text) ? 'always' : '',
     groups:[...GROUPS.filter(([, p]) => has(p, text)).map(([name]) => name), ...(has(EVERYONE, text) ? ['everyone'] : [])].join(' ') };
 }
 // "only ₹500" means merely. "only online" is a restriction.

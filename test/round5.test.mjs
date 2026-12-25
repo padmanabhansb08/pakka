@@ -260,6 +260,15 @@ test('V10 to V14 questions that keep the meaning are kept',()=>{
   'The late fee is ₹90 and the annual fee is not refundable|Is the late fee ₹90?',
   'सर्विस चार्ज ₹250 है|₹250 सर्विस चार्ज कब देना है?']) { const [claim,question]=pair.split('|'); assert.equal(sameTerms(question,claim),true,pair); }
 });
+test('V11 a question may say that tax is extra when the promise does',()=>{
+  for(const question of ['Is GST extra on the ₹500 processing fee?','Is tax additional to the ₹500 processing fee?','Is GST charged on top of the ₹500 processing fee?','Do I pay GST on top of the ₹500 processing fee?','Is GST separate from the ₹500 processing fee?'])
+    assert.equal(sameTerms(question,'The processing fee is ₹500 plus GST'),true,question);
+  for(const [question,claim] of [['Is GST extra on the ₹500 processing fee?','The processing fee is ₹500'],['Is GST extra on the ₹500 processing fee?','The processing fee is ₹500 including GST'],
+    ['Is GST on top of the ₹500 processing fee?','The ₹500 processing fee is inclusive of GST'],['Is GST included in the ₹500 processing fee?','The processing fee is ₹500 plus GST'],['Is GST extra on the ₹600 processing fee?','The processing fee is ₹500 plus GST'],
+    ['Is GST extra on the ₹500 late fee?','The processing fee is ₹500 plus GST'],['Is GST not extra on the ₹500 processing fee?','The processing fee is ₹500 plus GST'],['Is the processing fee ₹500 extra?','The processing fee is ₹500 plus GST'],
+    ['Is the processing fee ₹500 plus GST?','The processing fee is ₹500 extra plus GST'],['Is the processing fee ₹500 plus GST?','You save ₹500 plus GST on the processing fee'],['Is delivery extra on the ₹500 processing fee?','The processing fee is ₹500 plus GST']])
+    assert.equal(sameTerms(question,claim),false,claim+' | '+question);
+});
 // The reviewer's seed found a case that one fixed seed had missed, so use several.
 test('V14 random checks hold for several seeds',()=>{
   for(const seed of [76921,1,31337]) {

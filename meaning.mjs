@@ -19,7 +19,7 @@ const TAX = english('gst vat tax taxes tds cess duty') + '|' + indian('जीए
 const PART = '(?:' + TAX + '|' + english('delivery installation shipping handling insurance maintenance charges fees taxes extras registration service') + '|' + indian('डिलीवरी शुल्क बीमा டெலிவரி கட்டண డెలివరీ') + ')';
 const gap = '\\s+(?:(?:the|all|any|applicable|other|18%|\\d+%)\\s+){0,2}';
 const APART = [regex('(?:' + english('plus excluding exclude excludes exclusive_of not_including without before besides') + '|\\+)' + gap.replace('\\s+', '\\s*') + '(' + PART + ')'),
-  regex('(' + PART + ')\\s+(?:(?:is|are|will be|charged|payable|also)\\s+){0,2}' + english('extra additional separate separately excluded not_included')),
+  regex('(' + PART + ')\\s+(?:(?:is|are|will be|charged|payable|also)\\s+){0,2}' + english('extra additional separate separately excluded not_included on_top over_and_above')),
   regex('(' + PART + ')\\s*' + whole('अलग अतिरिक्त छोड़कर के_अलावा கூடுதல் தவிர தனி அதிகம் అదనం అదనంగా మినహా')), regex('(?:\\+|' + whole('अलग_से अतिरिक्त கூடுதல் అదనపు') + ')\\s*(' + PART + ')')];
 const TOGETHER = [regex('(?<!not )' + english('including includes include included inclusive_of incl inclusive') + '\\.?' + gap.replace('\\s+', '\\s*') + '(' + PART + ')'), regex(english('with') + gap + '(' + TAX + ')'),
   regex('(' + PART + ')\\s*(?:(?:is|are|will be|already)\\s+){0,2}(?<!not )' + english('included inclusive covered')), regex('(' + PART + ')\\s*' + indian('सहित समेत शामिल मिलाकर உட்பட சேர்த்து அடங்கும் సహా కలిపి చేర్చి కలుపుకొని'))];
@@ -33,6 +33,9 @@ export function basis(raw) {
   }
   return out;
 }
+
+// The text without those phrases, so "GST is extra" is not also read as a price difference.
+export const withoutBasis = text => APART.reduce((rest, p) => rest.replace(new RegExp(p.source, 'gu'), m => ' '.repeat(m.length)), text);
 
 const TOTAL = english('total totals altogether in_all in_total overall lump_sum one_time onetime single_payment all_inclusive only_once') + '|' + indian('कुल एकमुश्त மொத்த') + '|' + whole('మొత్తంగా మొత్తం_మీద');
 export const wholeSum = text => regex(TOTAL).test(text);
