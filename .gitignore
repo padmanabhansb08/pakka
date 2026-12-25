@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+artifacts/
+*.log
+*.wav
+*.webm
+*.pdf
+*.png
+*.jpg
+*.jpeg
+.DS_Store

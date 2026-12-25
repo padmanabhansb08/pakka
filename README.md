@@ -1,0 +1,62 @@
+# Pakka?
+
+**Save More Money · Sarvam Year-End Hackathon · Local prototype**
+
+Compare a spoken sales pitch with the written terms before you sign. Each result pairs the original promise with the relevant line and a question to take back to the salesperson. The loan calculator uses cash flows you can inspect and edit.
+
+## Start in two minutes
+
+Use Node.js 22.13 or newer. No dependencies or install step are required.
+
+```sh
+npm start
+```
+
+Open [Pakka? on this computer](http://127.0.0.1:4173). The server only accepts loopback connections. The app opens in **Demo mode** even if a key is available.
+
+1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
+2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
+3. Change the promised EMI to ₹7,000 and press **Check promises**. Open the second contradiction to see the promised and written amounts.
+4. Switch to **Life insurance** for a guaranteed return that the policy disclaims, or **Loan in Tamil** for a Tamil pitch and questions. Print the full report with the printer icon.
+
+These are fictional examples. The local checker recognises a small set of phrases against the included documents. For unfamiliar text, it only proposes possible lines for manual review. It cannot establish a custom document's meaning. Local playback requires a matching on-device browser voice.
+
+## Enable real Sarvam calls
+
+Create a key on [Indus](https://indus.sarvam.ai/key-management). Copy `.env.example` to `.env` next to `server.mjs`. Put the key in `SARVAM_API_KEY` in that file, save it and restart the server. Never commit the key or paste it into a chat. In PowerShell you can create the file once with the command below.
+
+```powershell
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+```
+
+Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present. The prototype was tested with mocked API responses. Confirm account access, billing, timings and response formats with fictional examples before using it in a demo.
+
+| Action | Sarvam product | Data sent when enabled |
+| --- | --- | --- |
+| Record | [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) | Audio up to 25 seconds after you confirm permission |
+| Upload a scan | [Document AI Parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse) | One PNG, JPEG or PDF up to 8 MB |
+| Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch and numbered terms to extract claims and candidate citations |
+| Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Claims, cited line numbers, original pitch and all supplied terms for classification |
+| Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
+
+Text imports use your browser. Live checks are limited to 1,600 pitch characters, 18,000 document characters and ten extracted claims. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
+
+## How evidence works
+
+The model selects a line number. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers and top-choice probabilities below 0.85 trigger review. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
+
+Scanned tables are converted to one line per row, with cells separated by `|`, so a single fee or EMI row can be cited. Merged cells are repeated on each row they cover. OCR may misread numbers or tables. Multiple clauses can interact. A model can miss part of a sentence, select the wrong passage or be influenced by instructions inside the text. Generated follow-up questions can also be wrong. Verify the original. This is a document-reading aid and does not recommend products or establish legal rights.
+
+The calculator uses principal less the upfront deduction as the initial inflow. It solves for the monthly rate that discounts equal month-end payments to that amount, then computes `(1 + monthly rate)^12 - 1`. This estimate assumes no other payments, taxes, fees, refunds, delays or rate changes. The lender's disclosed APR may use different conventions. Custom loan values must be entered by hand.
+
+## Verification
+
+- `npm test` runs offline tests covering all three examples, altered inputs, missing citations, uncertain responses, service failures, incomplete pages, scanned tables, reworded claims, API request formats, HTTP boundaries, scoring and the cash-flow calculation.
+- `npm run demo` produces `artifacts/Pakka.html`, a single-file offline build. It contains no server or secret. Open the HTML in a browser.
+- `npm run evaluate` is optional and **uses live credits**. It sends only the three fictional samples, up to three extraction and three classification calls. It reports strict matches for nine expected claims, labels and cited lines, plus unmatched extras. It fails on any discrepancy. Review near-matches by hand. This is a regression check, not a real-world accuracy benchmark.
+
+## Privacy and deployment
+
+Keep this prototype local. Its server does not persist inputs or log request bodies. Enabling Sarvam sends data to a third party. Remove names, identifiers, account details and signatures first. Record only with consent. Sarvam documents an [eight-day retention window for Document AI](https://docs.sarvam.ai/doc-ai/parse/response-format). Closing the app cannot erase third-party records or printed copies.
+
+A public source repository and a public API server are separate decisions. Before hosting the API, add authentication, credit limits per user, rate limits, secure transport, file validation and a reviewed privacy policy. Publish only source and synthetic samples. Check the [official FAQ](https://www.sarvam.ai/year-end-hackathon/faq) for eligibility, dates and submission steps.

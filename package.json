@@ -1,0 +1,9 @@
+{
+  "name": "pakka-check",
+  "version": "0.1.0",
+  "description": "Compare sales promises with written terms, with exact supporting excerpts.",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node server.mjs", "test": "node --test", "demo": "node bundle.mjs", "evaluate": "node evaluate.mjs" },
+  "engines": { "node": ">=22.13" }
+}

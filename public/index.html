@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f7f3">
+<title>Pakka? — Check the fine print</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='13' fill='%23ed542e'/%3E%3Cpath d='M10 21l9 9 15-17' fill='none' stroke='white' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 13C3 5 10 2 20 2s17 3 17 14v4c0 10-6 14-16 14h-6L6 39l1-9C3 27 3 23 3 19Z" fill="#f4532a"/><path d="m11 18 6 6 12-13" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.9"/></svg>Pakka<span>?</span></div>
+    <div class="actions">
+      <button id="mode" class="mode" title="Change analysis mode"><i></i><span>Demo mode</span><b data-icon="down"></b></button>
+      <button id="help" class="help" aria-label="How it works"><b data-icon="help"></b><span>How it works</span></button>
+      <button id="reset" class="black"><b data-icon="add"></b>New check</button>
+    </div>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>Check the <span>fine print.<svg viewBox="0 0 282 18" preserveAspectRatio="none" aria-hidden="true"><path d="M2 15Q83 -4 281 5Q159 2 16 16Q8 18 2 15" fill="#ff6438"/><path d="M2 14Q117 -2 273 6" fill="none" stroke="#ff6438" stroke-linecap="round" stroke-width="2.4"/></svg></span></h1>
+      <p>Compare what you were told with what’s in writing.</p>
+    </div>
+    <svg class="illustration" viewBox="0 0 265 146" aria-hidden="true">
+      <defs><pattern id="spots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.6" cy="1.6" r="1.1" fill="#c7bfb3"/></pattern></defs>
+      <path fill="url(#spots)" d="M27 110Q6 36 86 41L227 31L241 107L124 139Z"/>
+      <g stroke="#24241f" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6">
+        <g transform="rotate(9 155 73)">
+          <path fill="#24241f" d="M112 17h72l21 21v89h-93z"/>
+          <path fill="#fffef8" d="M107 13h73l21 21v89h-94z"/>
+          <path fill="#eeeae1" d="M180 13v22l21-1z"/>
+          <path d="M123 34h35m-35 13h60m-60 11h46m-46 25h58m-58 12h47m-47 12h20"/>
+          <path d="M122 71h63" stroke="#ffd35b" stroke-width="10" stroke-linecap="square"/>
+          <path d="M122 71h56"/>
+        </g>
+        <g transform="rotate(-10 77 54)">
+          <path fill="#262520" d="M41 41q0-16 17-16h43q15 0 15 16v17q0 17-16 17H83L67 88l2-13H57q-16 0-16-17z"/>
+          <path fill="#ff663c" d="M38 37q0-16 17-16h43q15 0 15 16v17q0 17-16 17H80L63 84l2-13H54q-16 0-16-17z"/>
+          <path d="M61 46h.1m15 0h.1m15 0h.1" stroke-width="7.5" stroke="#fff"/>
+        </g>
+        <path d="m198 90 32 29" stroke-width="16"/><path d="m202 92 28 26" stroke="#f85b2e" stroke-width="10"/>
+        <circle cx="179" cy="74" r="33" fill="#292824"/><circle cx="177" cy="72" r="33" fill="#fffef8"/>
+        <circle cx="177" cy="72" r="26.5" fill="#ffdf7b"/><path d="m165 73 8 8 17-20" stroke-width="5"/>
+        <path d="M219 49l13-6m-8 18 14 1M25 39l-9-3m13-9-7-9M76 108l-5 9m18-7 1 12" />
+      </g>
+    </svg>
+  </section>
+  <p id="notice" role="status" hidden></p>
+  <section class="workspace" aria-label="Check a pitch">
+    <div class="left">
+      <section class="panel inputs">
+        <div class="sectionHead">
+          <h2>Your inputs</h2>
+          <label class="picker"><b data-icon="layers"></b><select id="example" aria-label="Load an example"><option value="custom">Custom input</option><option value="loan" selected>Personal loan</option><option value="policy">Life insurance</option><option value="tamil">Loan in Tamil</option></select><b data-icon="down"></b></label>
+        </div>
+        <div class="fieldHead"><label for="pitch"><b data-icon="chat"></b>Sales pitch</label><button id="record" class="mini"><b data-icon="mic"></b><span>Record</span></button></div>
+        <textarea id="pitch" rows="3" maxlength="1600" placeholder="Type exactly what the agent promised…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="fieldHead"><label for="terms"><b data-icon="file"></b>Written terms</label><button class="mini" id="upload"><b data-icon="upload"></b>Upload</button></div>
+        <textarea id="terms" rows="5" maxlength="18000" placeholder="Paste the relevant clauses from your loan or insurance document…" autocomplete="off" spellcheck="false"></textarea>
+        <button id="check" class="check"><b data-icon="scan"></b><span>Check promises</span><b data-icon="arrow"></b></button>
+        <p class="privacy"><b data-icon="lock"></b><span id="privacy">Demo checks stay on this device</span></p>
+      </section>
+    </div>
+    <section class="right" aria-labelledby="reportTitle">
+      <div class="sectionHead reportHead">
+        <h2 id="reportTitle" tabindex="-1">Promise report</h2>
+        <div class="actions">
+          <button id="speak" class="mini"><b data-icon="volume"></b><span>Listen</span></button>
+          <button id="print" aria-label="Print or save report as PDF" title="Print or save as PDF" class="mini square"><b data-icon="print"></b></button>
+        </div>
+      </div>
+      <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
+      <div id="results"></div>
+      <p id="reportNote"></p>
+    </section>
+  </section>
+  <details id="calculator" class="panel">
+    <summary><b data-icon="calc"></b>Loan cost calculator<span id="costTeaser"></span><b data-icon="down"></b></summary>
+    <div class="calcBody">
+      <p>Enter the actual cash flows. Assumes a single upfront deduction and equal month-end payments. Excludes other fees, taxes and irregular dates.</p>
+      <div id="fields">
+        <label>Loan amount (₹)<input type="number" min="0.01" step="0.01" id="principal"></label>
+        <label>Upfront fee (₹)<input type="number" min="0" step="0.01" id="fee"></label>
+        <label>Monthly EMI (₹)<input type="number" min="0.01" step="0.01" id="payment"></label>
+        <label>Months<input type="number" min="1" max="600" step="1" id="months"></label>
+      </div>
+      <output id="cost"></output>
+      <small>Effective annual rate compounds the monthly cash-flow rate over 12 months. The lender’s disclosed APR may differ.</small>
+    </div>
+  </details>
+  <footer><span>For document review only. Verify the original before signing.</span><span id="footer">Pakka? &nbsp; / &nbsp; Sample data</span></footer>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+  <div class="sectionHead"><h2 id="dialogTitle"></h2><button class="square" id="close" aria-label="Close"><b data-icon="close"></b></button></div>
+  <div id="dialogBody"></div>
+</dialog>
+<script type="module" src="app.mjs"></script>
+</body></html>

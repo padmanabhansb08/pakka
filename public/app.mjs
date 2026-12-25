@@ -1,0 +1,413 @@
+import { examples, labels, localCheck, exampleFor, loanCost } from './core.mjs';
+const $ = id => document.getElementById(id);
+const icons = {
+  down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2.3c-1.4 1-2 1.5-2 2.7m0 3h.01',
+  chat:'M20 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4zM8 9h8m-8 4h4',
+  layers:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  file:'M6 2h8l5 5v14H5V2zM14 2v6h5M9 12h6m-6 4h5',
+  mic:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0zM5 10v1a7 7 0 1 0 14 0v-1M12 18v4m-3 0h6',
+  upload:'M4 15v5h16v-5M12 15V3M7 8l5-5 5 5',
+  scan:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m5-4 3 3 5-6',
+  arrow:'M4 12h15m-6-6 6 6-6 6',
+  lock:'M7 10V8a5 5 0 0 1 10 0v2M5 10h14v11H5zM12 14v3',
+  volume:'M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+  print:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.3',
+  supported:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7.5 12l3 3 6-6',
+  contradicted:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8.5 8.5l7 7m0-7-7 7',
+  missing:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12h8',
+  calc:'M6 2h12q2 0 2 2v16q0 2-2 2H6q-2 0-2-2V4q0-2 2-2zM8 6h8M8 11h.1m3.9 0h.1m3.9 0h.1M8 15h.1m3.9 0h.1m3.9 0v4M8 19h.1m3.9 0h.1'
+};
+function node(tag, cls='', value='') {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.textContent = value;
+  return e;
+}
+function icon(name, e=node('b')) {
+  e.dataset.icon = name;
+  e.setAttribute('aria-hidden','true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  for (const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.85,'stroke-linecap':'round','stroke-linejoin':'round'}))
+    svg.setAttribute(k,v);
+  const path = document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',icons[name] || icons.help);
+  svg.append(path);
+  e.replaceChildren(svg);
+  return e;
+}
+document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
+const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
+let configured = false, live = false, report = [], filter = 'all', loading = false;
+let recorder = null, playback = null, dirty = false;
+const dialog = $('dialog');
+function button(title,cls,fn) {
+  const e=node('button',cls,title);
+  e.onclick=fn;
+  return e;
+}
+function modal(title,...children) {
+  $('dialogTitle').textContent = title;
+  $('dialogBody').replaceChildren(...children.map(c=>typeof c==='string'?node('p','',c):c));
+  if (!dialog.open) dialog.showModal();
+}
+$('close').onclick=()=>dialog.close();
+dialog.addEventListener('click',e=>{
+  const r=dialog.getBoundingClientRect();
+  if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)) dialog.close();
+});
+function notify(message='') {
+  $('notice').hidden=!message;
+  $('notice').textContent=message;
+  if (message && $('notice').getBoundingClientRect().top<0) $('notice').scrollIntoView({block:'center'});
+}
+function busy(flag, text='') {
+  loading=flag;
+  for (const id of ['example','reset','mode','pitch','terms','record','upload','check','speak','print'])
+    $(id).disabled = flag || (['speak','print'].includes(id) && !report.length);
+  $('check').querySelector('span').textContent = flag?text:'Check promises';
+  if (flag) notify();
+}
+async function api(id,data,language='') {
+  if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
+  const headers={'X-Pakka-Consent':'yes'};
+  if (language) headers['X-Pakka-Language']=language;
+  if (!(data instanceof Blob)) {
+    headers['Content-Type']='application/json';
+    data=JSON.stringify(data);
+  }
+  const r=await fetch('/api/'+id,{method:'POST',headers,body:data});
+  const body=await r.json();
+  if(!r.ok) throw Error(body.error || 'Unable to complete your request.');
+  return body;
+}
+function about() {
+  modal('How it works',
+    'Choose a sample or paste a sales pitch and the relevant written terms. Put each clause on its own line.',
+    'Open a promise to see the exact text and a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
+    'Demo mode recognises a few sample phrases. Custom documents get possible line matches for you to review. With a server key, Sarvam mode can analyse your own text, voice clips and scans.',
+    'Check amounts and conditions against the original. The report may miss promises or misunderstand a clause. This is a reading aid, not financial advice.',
+    button('Analysis settings','black',modeDialog));
+}
+function modeDialog() {
+  const action=button(live?'Use demo mode':'Enable Sarvam mode','black',()=>{
+    live=!live;
+    dialog.close();
+    stopAudio();
+    $('mode').classList.toggle('live',live);
+    $('mode').querySelector('span').textContent=live?'Sarvam mode':'Demo mode';
+    $('privacy').textContent=live?'Checks, files and recordings go to Sarvam':'Demo checks stay on this device';
+    notify();
+    if (!live && $('pitch').value.trim() && $('terms').value.trim()) show(localCheck($('pitch').value,$('terms').value));
+    else show([]);
+  });
+  const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
+    'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
+  modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file and Listen sends the report text. Each operation can use API credits. Remove private information first.' : setup,
+    ...(configured ? [action] : []),button('How it works','mini',about));
+}
+$('mode').onclick=modeDialog;
+$('help').onclick=about;
+function renderItem(item,open) {
+  const details=node('details','result '+item.verdict);
+  details.open=open;
+  const summary=node('summary');
+  const tag=node('span','tag');
+  tag.append(icon(item.verdict),labels[item.verdict]);
+  summary.append(tag,node('span','claim','“'+item.claim+'”'),icon('down'));
+  const evidence=node('div','evidence');
+  if(item.quote) {
+    const block=node('div','excerpt');
+    const title=node('div','lineTitle');
+    const prefix=item.verdict==='review'?'Possible match':'Written terms';
+    const page = $('terms').value.split(/\r?\n/).slice(0,item.line).reverse().find(s=>/^\[Page \d+\]$/.test(s));
+    title.append(icon('file'),prefix+(page?' · '+page.slice(1,-1):'')+' · Line '+item.line);
+    const quote=node('blockquote');
+    const match=live || item.verdict==='review' ? null :
+      /₹[\d,]+|not guaranteed|only after five years|within 30 days/.exec(item.quote);
+    if(match) quote.append(item.quote.slice(0,match.index),node('mark','',match[0]),item.quote.slice(match.index+match[0].length));
+    else quote.textContent=item.quote;
+    block.append(title,quote);
+    evidence.append(block);
+  } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
+  if (Number.isFinite(item.probability))
+    evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
+  if (item.verdict==='review' && live)
+    evidence.append(node('p','detailNote','The evidence or model result could not be confirmed. Review the original wording.'));
+  const ask=node('div','ask');
+  const line=node('span');
+  line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
+  ask.append(icon('chat'),line);
+  evidence.append(ask);
+  details.append(summary,evidence);
+  return details;
+}
+function render() {
+  const cards=$('results'), bar=$('filters');
+  cards.replaceChildren();
+  bar.replaceChildren();
+  $('reportNote').textContent='';
+  $('footer').textContent=live?'Sarvam mode':exampleFor($('terms').value)?'Fictional example · Demo mode':'Local demo · Manual review';
+  if(!report.length) {
+    const empty=node('div','empty');
+    empty.append(icon('scan'),node('strong','','Ready when you are'), 'Add the pitch and terms, then select Check promises.');
+    cards.append(empty);
+    return;
+  }
+  for (const [id,label] of Object.entries({all:'All',...labels})) {
+    const count=report.filter(item=>id==='all'||item.verdict===id).length;
+    if(!count) continue;
+    const chip=button('',id,()=>{filter=id;render();bar.querySelector('[aria-pressed=true]').focus({preventScroll:true});});
+    if(id!=='all') chip.append(node('i'));
+    chip.append(label,node('strong','',String(count)));
+    chip.setAttribute('aria-pressed',String(filter===id));
+    bar.append(chip);
+  }
+  report.filter(item=>filter==='all'||item.verdict===filter).forEach((x,i)=>cards.append(renderItem(x,i===0)));
+  if(live) $('reportNote').textContent='AI can miss a promise or a condition. Compare each line with the original.';
+  else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
+}
+function show(items) {
+  stopAudio();
+  report=items;
+  filter='all';
+  render();
+  busy(false);
+}
+function updateInputs() {
+  dirty=true;
+  $('example').value='custom';
+  notify();
+  show([]);
+}
+function numbers(values=[]) {
+  [...$('fields').querySelectorAll('input')].forEach((el,i)=>el.value=values[i]??'');
+  calculate();
+}
+$('pitch').oninput=updateInputs;
+$('terms').oninput=()=>{
+  updateInputs();
+  numbers(exampleFor($('terms').value)?.numbers);
+};
+function loadExample(id) {
+  const sample=examples[id];
+  $('example').value=id;
+  $('pitch').value=sample?.pitch||'';
+  $('terms').value=sample?.terms||'';
+  dirty=false;
+  notify();
+  numbers(sample?.numbers);
+  $('calculator').open=false;
+  show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
+  if (!sample) $('pitch').focus();
+}
+function switchExample(id) {
+  if (dirty && ($('pitch').value || $('terms').value)) {
+    $('example').value='custom';
+    modal('Replace your inputs?', 'This clears the current pitch, terms and results on this device.',
+      button('Replace inputs','black',()=>{dialog.close();loadExample(id);}),
+      button('Keep editing','mini',()=>dialog.close()));
+  } else loadExample(id);
+}
+$('example').onchange=e=>switchExample(e.target.value);
+$('reset').onclick=()=>switchExample('custom');
+$('check').onclick=async ()=>{
+  const pitch=$('pitch').value,terms=$('terms').value;
+  if (!pitch.trim()||!terms.trim()) {
+    notify('Enter both the sales pitch and the written terms.');
+    return $(pitch.trim()?'terms':'pitch').focus();
+  }
+  show([]);
+  busy(true,'Checking promises…');
+  try {
+    const items=live ? await api('check',{pitch,terms}) : localCheck(pitch,terms);
+    if(!items.length) throw Error('Type a complete promise to check.');
+    show(items);
+    $('reportTitle').focus({preventScroll:true});
+    if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});
+    else notify(live?'Check complete. Review each cited line.':'Local check complete. Open a promise to see the evidence.');
+  } catch(e) {notify(e.message);}
+  finally {busy(false);}
+};
+const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
+function calculate() {
+  const out=$('cost');
+  out.replaceChildren();
+  out.className='warning';
+  $('costTeaser').textContent='';
+  const inputs=[...$('fields').querySelectorAll('input')];
+  if (inputs.some(e=>e.value==='')) {
+    out.textContent='Fill in all four amounts and terms to calculate the cost.';
+    return;
+  }
+  try {
+    if (inputs.some(e=>!e.validity.valid)) throw Error('Use up to two decimal places and a whole number of months.');
+    const c=loanCost(...inputs.map(e=>e.valueAsNumber));
+    out.className='';
+    for(const [label,num] of [['Amount received',c.received],['Total repaid',c.total],['Cost of borrowing',c.cost],['Effective annual rate',null]]){
+      const s=node('span','',label);
+      s.append(node('strong','',num===null?(c.effective*100).toFixed(2)+'%':rupees.format(num)));
+      out.append(s);
+    }
+    $('costTeaser').textContent=rupees.format(c.cost)+' cost of borrowing';
+  } catch(e) {out.textContent=e.message;}
+}
+$('fields').oninput=calculate;
+
+$('upload').onclick=()=>{
+  const input=node('input');
+  input.type='file';
+  input.accept=live?'.pdf,.png,.jpg,.jpeg,.txt':'.txt';
+  input.setAttribute('aria-label','Select a document');
+  const language=node('select');
+  for(const [id,name] of [['en-IN','English'],['ta-IN','Tamil'],['hi-IN','Hindi'],['indic','Other Indian languages']])
+    language.add(new Option(name,id));
+  const label=node('label','','Document language');
+  label.append(language);
+  const action=button('Load written terms','black',async ()=>{
+    const file=input.files[0];
+    if(!file) return;
+    dialog.close();
+    stopAudio();
+    busy(true,'Reading document…');
+    try {
+      const txt=/\.txt$/i.test(file.name);
+      if (!file.size || file.size>(txt?80000:8*1024*1024)) throw Error('Choose a non-empty file up to 8 MB, or a text file up to 18,000 characters.');
+      if (!live && !txt) throw Error('Use a .txt file in demo mode.');
+      const text=txt?await file.text():(await api('document',file,language.value)).text;
+      if (!text.trim()||text.length>18000) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      $('terms').value=text;
+      $('terms').oninput();
+      notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
+    } catch(e) {notify(e.message);}
+    finally {busy(false);}
+  });
+  action.disabled=true;
+  input.onchange=()=>action.disabled=!input.files.length;
+  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
+    'This replaces the written terms. Review the text before running a check.',input,...(live?[label]:[]),action,
+    ...(!live?[button('Analysis settings','mini',modeDialog)]:[]));
+};
+
+$('record').onclick=()=>{
+  if(recorder?.state==='recording') { recorder.stop();return; }
+  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4 in Sarvam mode. In the local demo, type or paste what you heard.',
+    button('Analysis settings','black',modeDialog),button('Type the pitch','mini',()=>{dialog.close();$('pitch').focus();}));
+  modal('Record up to 25 seconds','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch.',
+    button('I have permission · Start recording','black',startRecording));
+};
+async function startRecording() {
+  dialog.close();
+  stopAudio();
+  busy(true,'Waiting for microphone…');
+  let stream, timer, counter;
+  const control=$('record'), label=control.querySelector('span');
+  const finish=()=>{
+    clearTimeout(timer);
+    clearInterval(counter);
+    stream?.getTracks().forEach(t=>t.stop());
+    recorder=null;
+    control.classList.remove('recording');
+    label.textContent='Record';
+  };
+  try {
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error();
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const pieces=[];
+    const type=['audio/webm','audio/mp4','audio/ogg'].find(m=>MediaRecorder.isTypeSupported(m));
+    if(!type) throw Error();
+    recorder=new MediaRecorder(stream,{mimeType:type});
+    recorder.ondataavailable=e=>pieces.push(e.data);
+    recorder.onerror=()=>{
+      recorder.onstop=null;
+      finish();busy(false);notify('The recording failed. Try typing your pitch instead.');
+    };
+    recorder.onstop=async ()=>{
+      finish();
+      busy(true,'Transcribing…');
+      try {
+        const res=await api('transcribe',new Blob(pieces,{type}));
+        $('pitch').value=res.text;
+        updateInputs();
+        notify('Review the transcript and correct any misheard amounts before checking.');
+      } catch(e) {notify(e.message);}
+      finally {busy(false);}
+    };
+    recorder.start();
+    let seconds=25;
+    busy(true,'Recording…');
+    control.disabled=false;
+    control.classList.add('recording');
+    label.textContent='Stop · 25s';
+    counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
+    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},25000);
+  } catch {
+    finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
+  }
+}
+function stopAudio() {
+  const player=playback;
+  playback=null;
+  if (player instanceof HTMLAudioElement) {player.pause();player.removeAttribute('src');}
+  else if(player) window.speechSynthesis?.cancel();
+  $('speak').querySelector('span').textContent='Listen';
+}
+$('speak').onclick=async ()=>{
+  if(playback) return stopAudio();
+  const tamil = report.every(x=>/[\u0b80-\u0bff]/.test(x.claim));
+  const language=tamil?'ta-IN':'en-IN';
+  const tamilLabels={contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்'};
+  const text=report.map(x=>x.claim+'. '+(tamil?tamilLabels[x.verdict]+'. முகவரிடம் கேளுங்கள். ':labels[x.verdict]+'. Ask the agent. ')+x.question).join(' ');
+  if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
+  notify();
+  const fail=()=>{stopAudio();notify('Audio playback is unavailable. You can still expand each promise to read it.');};
+  try {
+    if (live) {
+      busy(true,'Preparing audio…');
+      const data=await api('speak',{text,language});
+      const audio=new Audio('data:audio/wav;base64,'+data.audio);
+      playback=audio;
+      audio.onended=()=>{if(playback===audio)stopAudio();};
+      audio.onerror=()=>{if(playback===audio)fail();};
+      await audio.play();
+    } else {
+      const synth=window.speechSynthesis;
+      const voice=synth?.getVoices().find(v=>v.localService && v.lang.startsWith(language.slice(0,2)));
+      if (!voice) return notify('No local voice is available for this language. Enable Sarvam mode to use Bulbul or read the report below.');
+      const utterance=new SpeechSynthesisUtterance(text);
+      utterance.voice=voice;
+      utterance.lang=language;
+      playback=utterance;
+      utterance.onend=()=>{if(playback===utterance)stopAudio();};
+      utterance.onerror=()=>{if(playback===utterance)fail();};
+      synth.speak(utterance);
+    }
+    $('speak').querySelector('span').textContent='Stop';
+  } catch(e) { stopAudio();notify(e.message); }
+  finally {busy(false);}
+};
+let printState=null;
+window.addEventListener('beforeprint',()=>{
+  if(printState) return;
+  printState={filter,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
+  filter='all';render();
+  document.querySelectorAll('.result').forEach(e=>e.open=true);
+});
+window.addEventListener('afterprint',()=>{
+  if(!printState)return;
+  filter=printState.filter;render();
+  document.querySelectorAll('.result').forEach((e,i)=>e.open=printState.open[i]);
+  printState=null;
+});
+$('print').onclick=()=>window.print();
+window.addEventListener('pagehide',()=>{
+  stopAudio();
+  if(recorder) {
+    recorder.onstop=null;
+    recorder.stream.getTracks().forEach(t=>t.stop());
+  }
+});
+loadExample('loan');
+window.speechSynthesis?.getVoices();
+if(!bundled) fetch('/api/status').then(r=>r.json()).then(info=>{configured=info.configured===true;}).catch(()=>{});

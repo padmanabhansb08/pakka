@@ -1,0 +1,85 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { sarvam, Problem } from './sarvam.mjs';
+
+const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/app.mjs','app.mjs'],
+  ['/core.mjs','core.mjs'], ['/style.css','style.css']]);
+const formats = {
+  document: { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png' },
+  transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' }
+};
+
+async function bodyOf(req, max) {
+  let size = 0;
+  const parts = [];
+  for await (const part of req) {
+    size += part.length;
+    if (size > max) throw new Problem('Input exceeds the size limit.',413);
+    parts.push(part);
+  }
+  if (!size) throw new Problem('The input is empty.');
+  return Buffer.concat(parts);
+}
+
+export function makeServer(key, service=sarvam(key)) {
+  let busy = false;
+  return createServer(async (req,res) => {
+    const json = (code, obj) => {
+      res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'});
+      res.end(JSON.stringify(obj));
+    };
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob: data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Permissions-Policy','microphone=(self),camera=()');
+    try {
+      if (!['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(req.headers.host))
+        throw new Problem('Open the app on localhost.',403);
+      const path = req.url.split('?')[0];
+      if (req.method === 'GET' && assets.has(path)) {
+        const file = assets.get(path);
+        const body = await readFile(new URL('./public/'+file,import.meta.url));
+        const type = file.endsWith('mjs') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html';
+        res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
+        return res.end(body);
+      }
+      if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key});
+      const id = /^\/api\/(check|document|transcribe|speak)$/.exec(path)?.[1];
+      if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
+      if (req.headers.origin !== 'http://'+req.headers.host || req.headers['x-pakka-consent'] !== 'yes')
+        throw new Problem('Enable Sarvam mode in this app before submitting.',403);
+      if (!key) throw new Problem('No API key configured. Add it to .env and restart.',503);
+      if (busy) throw new Problem('A request is in progress. Try again shortly.',429);
+      busy = true;
+      try {
+        const mime = (req.headers['content-type'] || '').split(';')[0];
+        if (Object.hasOwn(formats,id)) {
+          const format = formats[id];
+          if (!Object.hasOwn(format,mime)) throw new Problem('Unsupported file type.',415);
+          const data = await bodyOf(req,8*1024*1024);
+          const file = new File([data],'input.'+format[mime],{type:mime});
+          return json(200,await service[id](file,req.headers['x-pakka-language']));
+        }
+        if (mime !== 'application/json') throw new Problem('Expected JSON.',415);
+        const raw = await bodyOf(req,128*1024);
+        let data;
+        try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
+        return json(200,await service[id](data));
+      } finally { busy = false; }
+    } catch(err) {
+      if (err instanceof Problem) return json(err.status,{error:err.message});
+      json(500,{error:'Could not complete this operation. No result was assumed.'});
+    }
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { process.loadEnvFile(new URL('./.env',import.meta.url)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const port = Number(process.env.PORT || 4173);
+  const key = process.env.SARVAM_API_KEY?.trim();
+  const server = makeServer(key);
+  server.listen(port,'127.0.0.1',() => console.log('Pakka? at http://127.0.0.1:'+server.address().port+'  |  '+(key?'Key configured':'Local demo')));
+}
