@@ -179,7 +179,9 @@ test('public host accepts only its own HTTPS origin and limits use',async t=>{
     headers:{origin,'content-type':'application/json','x-pakka-consent':'yes','cf-connecting-ip':visitor}})).status;
   assert.equal((await fetch(base+'/')).status,200);
   assert.equal((await fetch(base+'/.env')).status,404);
-  assert.ok(!(await (await fetch(base+'/api/status')).text()).includes('hidden-key'));
+  assert.deepEqual(await (await fetch(base+'/api/status')).json(),{configured:true,startLive:true});
+  const keyless=await listen(t,'',{},{publicHost:'pakka.example'});
+  assert.deepEqual(await (await fetch(keyless+'/api/status')).json(),{configured:false});
   assert.equal(await post('a','https://other.example'),403);
   assert.equal(await post('a',base),403);
   assert.deepEqual([await post('a'),await post('a'),await post('a')],[200,200,429]);

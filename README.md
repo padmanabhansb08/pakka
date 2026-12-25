@@ -1,24 +1,62 @@
 # Pakka?
 
-**Save More Money · Sarvam Year-End Hackathon**
+**The agent says "no fee". The paper says ₹2,000. Pakka? shows you the line.**
 
-Compare a spoken sales pitch with the written terms before you sign. Each result pairs the original promise with the relevant line and a question to take back to the salesperson. The loan calculator uses cash flows you can inspect and edit.
+Say or type what a loan or insurance agent promised, add a photo of the paper, and see which promises are really in writing. The pitch can be in Hindi and the paper in English.
 
-## Live demo and Sarvam products
+**[Try it live](https://pakka-0iod.onrender.com)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
 
-**Try it:** https://pakka-0iod.onrender.com. The site opens in Demo mode. Choose **Enable Sarvam mode** to use the live AI. On the free hosting plan the first visit can take up to a minute to wake the site.
+![A Hindi sales pitch checked against a scanned English loan sheet. "No processing fee" is marked Contradicted, with the line that says Processing fee, upfront, ₹2,000. The EMI is Supported, free insurance is Not mentioned, and closing the loan free of charge is Contradicted.](docs/screens/hindi.png)
+*A Hindi pitch checked against a scanned English loan sheet. The lender is fictional. The results are real Sarvam output.*
 
-**Sarvam products used**
+## Try it in 30 seconds
 
-| Product | What Pakka uses it for |
+1. Open [the site](https://pakka-0iod.onrender.com). On free hosting, the first visit can take up to a minute.
+2. Select **Check promises**. The fictional loan is already filled in, and this runs the real Sarvam models.
+3. Open the red card to see the exact line that contradicts the agent, and a question to ask.
+4. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
+
+Use fictional or redacted text only. Checks, files and recordings go to Sarvam.
+
+| On a phone, in Tamil | What the loan really costs |
 | --- | --- |
-| Sarvam 105B | Lists the promises in a pitch and suggests follow-up questions |
-| Sarvam Prism | Picks each promise's verdict and the matching line of the written terms |
-| Saaras v4 | Transcribes a recorded pitch |
-| Bulbul v4 | Reads the report aloud in English, Hindi, Tamil and other supported languages |
-| Document AI | Reads a photo or PDF of the written terms, including tables |
+| <img src="docs/screens/tamil-phone.png" width="280" alt="The Tamil sample on a phone: one promise contradicted, one supported and one not mentioned"> | <img src="docs/screens/calculator.png" width="520" alt="A loan of ₹1,00,000 with a ₹2,000 fee and 12 payments of ₹8,885 has an effective annual rate of 17.06%"> |
 
-**What it does:** a sales pitch is compared with the written terms. Each promise is marked supported, contradicted, not mentioned, or needs review, with the exact line it relies on and a question to ask the agent.
+## What each Sarvam product does
+
+| Product | Its job here |
+| --- | --- |
+| Saaras v4 | Turns a spoken pitch into text |
+| Document AI | Reads a photo or PDF of the terms, including tables |
+| Sarvam 105B | Lists each promise and suggests a question for the agent |
+| Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
+| Bulbul v4 Flash | Reads the report aloud |
+
+```mermaid
+flowchart LR
+    V([Spoken pitch]) --> S[Saaras] --> P[Pitch text]
+    D([Photo or PDF]) --> O[Document AI] --> T[Numbered lines]
+    P --> L[Sarvam 105B<br/>lists promises]
+    L --> C{Exact copy of<br/>the pitch?}
+    C -->|no| P2[Use the original sentence] --> R
+    C -->|yes| R[Sarvam Prism<br/>verdict and line]
+    T --> R
+    R --> G{Confident, with<br/>a matching line?}
+    G -->|yes| K[Report]
+    G -->|no| N[Needs review] --> K
+    K --> B[Bulbul reads it aloud]
+```
+
+**The models are never the last word.** Code copies the quoted line from the document, so it cannot be invented. If 105B changes an amount or drops a word like "no", the original sentence is checked instead. A suggested question is replaced if it changes an amount, or drops something like "plus GST" or "non-refundable".
+
+## How well it works
+
+| Check | Result |
+| --- | --- |
+| 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
+| Project tests, offline | 102 passing |
+
+The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. Real policies, photographed paper and noisy rooms have not been tested yet.
 
 ## Run it yourself
 
@@ -31,7 +69,7 @@ Compare a spoken sales pitch with the written terms before you sign. Each result
 npm start
 ```
 
-5. Open http://127.0.0.1:4173 and try the sample loan. For the live AI, choose **Sarvam mode**.
+5. Open http://127.0.0.1:4173 and try the sample loan. Your own copy starts in Demo mode. For the live AI, select **Demo mode**, then **Enable Sarvam mode**.
 
 Run `npm test` for the offline test suite. The rest of this README explains how evidence, the calculator, privacy and hosting work.
 
@@ -92,6 +130,6 @@ The calculator uses principal less the upfront deduction as the initial inflow. 
 
 The server does not persist inputs or log request bodies. Enabling Sarvam sends data to a third party. Remove names, identifiers, account details and signatures first. Record only with consent. Sarvam documents an [eight-day retention window for Document AI](https://docs.sarvam.ai/doc-ai/parse/response-format). Closing the app cannot erase third-party records or printed copies.
 
-To host it, run `npm start` on a service that provides HTTPS and set `SARVAM_API_KEY` in that service's environment settings, never in the repository. Set `PUBLIC_HOST` to the public hostname. Render sets its own hostname automatically. In this mode the server accepts live calls only from its own page and allows 30 per visitor every 10 minutes, 300 a day in total and 4 at once. These limits are held in memory, so a restart clears them. They reduce the risk of a stranger spending your credits but do not remove it. There are no accounts, so use a hosted copy for demonstrations with fictional documents, not real customer papers.
+To host it, run `npm start` on a service that provides HTTPS and set `SARVAM_API_KEY` in that service's environment settings, never in the repository. Set `PUBLIC_HOST` to the public hostname. Render sets its own hostname automatically. In this mode the site opens in Sarvam mode if a key is set, and sends nothing until the visitor selects a button. The server accepts live calls only from its own page and allows 30 per visitor every 10 minutes, 300 a day in total and 4 at once. These limits are held in memory, so a restart clears them. They reduce the risk of a stranger spending your credits but do not remove it. There are no accounts, so use a hosted copy for demonstrations with fictional documents, not real customer papers.
 
 Publish only source and synthetic samples. Check the [official FAQ](https://www.sarvam.ai/year-end-hackathon/faq) for eligibility, dates and submission steps.

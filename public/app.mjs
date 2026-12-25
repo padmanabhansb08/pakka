@@ -39,7 +39,7 @@ function icon(name, e=node('b')) {
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
 const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
 let configured = false, live = false, report = [], filter = 'all', loading = false;
-let recorder = null, playback = null, dirty = false, sampleCost = [], unchecked = new Set(), current = 'custom';
+let recorder = null, playback = null, dirty = false, sampleCost = [], unchecked = new Set(), current = 'custom', ran = '';
 const dialog = $('dialog');
 function button(title,cls,fn) {
   const e=node('button',cls,title);
@@ -89,14 +89,17 @@ function about() {
     'Check amounts and conditions against the original. The report may miss promises or misunderstand a clause. This is a reading aid, not financial advice.',
     button('Analysis settings','black',modeDialog));
 }
+function setLive(on) {
+  live=on;
+  $('mode').classList.toggle('live',live);
+  $('mode').querySelector('span').textContent=live?'Sarvam mode':'Demo mode';
+  $('privacy').textContent=live?'Checks, files and recordings go to Sarvam. Leave out personal details.':'Demo checks stay on this device';
+}
 function modeDialog() {
   const action=button(live?'Use demo mode':'Enable Sarvam mode','black',()=>{
-    live=!live;
     dialog.close();
     stopAudio();
-    $('mode').classList.toggle('live',live);
-    $('mode').querySelector('span').textContent=live?'Sarvam mode':'Demo mode';
-    $('privacy').textContent=live?'Checks, files and recordings go to Sarvam':'Demo checks stay on this device';
+    setLive(!live);
     notify();
     if (!live && $('pitch').value.trim() && $('terms').value.trim()) show(localCheck($('pitch').value,$('terms').value));
     else show([]);
@@ -151,7 +154,8 @@ function render() {
   $('footer').textContent=live?'Sarvam mode':exampleFor($('terms').value)?'Fictional example · Demo mode':'Local demo · Manual review';
   if(!report.length) {
     const empty=node('div','empty');
-    empty.append(icon('scan'),node('strong','','Ready when you are'), 'Add the pitch and terms, then select Check promises.');
+    if(live && exampleFor($('terms').value)) empty.append(icon('scan'),node('strong','','Try this fictional example'), 'Select Check promises. Sarvam 105B lists each promise and Sarvam Prism checks it against the written terms.');
+    else empty.append(icon('scan'),node('strong','','Ready when you are'), 'Add the pitch and terms, then select Check promises.');
     cards.append(empty);
     return;
   }
@@ -165,12 +169,13 @@ function render() {
     bar.append(chip);
   }
   report.filter(item=>filter==='all'||item.verdict===filter).forEach((x,i)=>cards.append(renderItem(x,i===0)));
-  if(live) $('reportNote').textContent='AI can miss a promise or a condition. Compare each line with the original.';
+  if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
-function show(items) {
+function show(items,note='') {
   stopAudio();
   report=items;
+  ran=note;
   filter='all';
   render();
   busy(false);
@@ -247,10 +252,11 @@ $('check').onclick=async ()=>{
   }
   show([]);
   busy(true,'Checking promises…');
+  const start=performance.now();
   try {
     const items=live ? await api('check',{pitch,terms}) : localCheck(pitch,terms);
     if(!items.length) throw Error('Type a complete promise to check.');
-    show(items);
+    show(items,live?'Checked by Sarvam 105B and Sarvam Prism in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     $('reportTitle').focus({preventScroll:true});
     if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});
     else notify(live?'Check complete. Review each cited line.':'Local check complete. Open a promise to see the evidence.');
@@ -439,6 +445,8 @@ window.addEventListener('pagehide',()=>{
     recorder.stream.getTracks().forEach(t=>t.stop());
   }
 });
-loadExample('loan');
 window.speechSynthesis?.getVoices();
-if(!bundled) fetch('/api/status').then(r=>r.json()).then(info=>{configured=info.configured===true;}).catch(()=>{});
+if(bundled) loadExample('loan');
+// The hosted site starts with Sarvam on. Nothing is sent until the visitor selects a button.
+else fetch('/api/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(info=>{configured=info.configured===true;if(configured && info.startLive===true) setLive(true);})
+  .catch(()=>{}).finally(()=>loadExample('loan'));
