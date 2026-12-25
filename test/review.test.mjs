@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as core from '../public/core.mjs';
-import { sarvam, decide } from '../sarvam.mjs';
+import { sarvam, decide, readPages } from '../sarvam.mjs';
+import { sameTerms } from '../terms.mjs';
 import { tableText } from '../tables.mjs';
 
 const { examples, localCheck, splitPitch } = core;
@@ -64,7 +65,7 @@ test('05 a suggested question cannot change the period, scale or amount',async()
     ['Pay ₹500 per month for 1 year','Do I pay ₹500 per year for 1 month?'],['Interest is 7.25% p.a','Is it 7.25% monthly?'],['Cover is ₹2 lakh','Is the cover ₹2 million?'],['Fee is ₹2','Is the fee 2%?'],
     ['ब्याज 7.25% सालाना है','क्या ब्याज 7.25% मासिक है?'],['कवर ₹2 लाख है','क्या कवर ₹2 करोड़ है?'],['காப்பீடு ₹2 லட்சம்','காப்பீடு ₹2 கோடியா?'],['బీమా ₹2 లక్షలు','బీమా ₹2 కోట్లా?']])
     assert.equal(await ask(claim,question),core.reviewQuestion(claim),question);
-  for(const [claim,question] of [['Interest is 7.25% per year','Is the 7.25% annual rate fixed?'],['Cover is ₹2 lakh','Does the ₹2 lakh cover include surgery?'],['EMI is ₹8,885','Is the EMI 8885?'],
+  for(const [claim,question] of [['Interest is 7.25% per year','Is the 7.25% annual rate fixed?'],['Cover is ₹2 lakh','Does the ₹2 lakh cover include surgery?'],['EMI is ₹8,885','Is the EMI Rs. 8885?'],
     ['There is no fee','Which charges apply?'],['कवर ₹2 लाख है','क्या ₹2 लाख का कवर पक्का है?']]) assert.equal(await ask(claim,question),question);
 });
 test('06 currency and rate abbreviations do not end a sentence',async()=>{
@@ -98,4 +99,57 @@ test('10 a question that only repeats the promise is replaced',async()=>{
     const {client}=model([{claim:'There is no fee.',question}]);
     assert.equal((await client.check({pitch:'There is no fee.',terms:'No fee'}))[0].question,core.questions.review);
   }
+});
+
+// Second review (retest of 47c75b6).
+const claimsOf=async(pitch,extracted)=>(await model(extracted.map(claim=>({claim,question:'Which charges apply?'}))).client.check({pitch,terms:'x'})).map(r=>r.claim);
+test('R01 no word of a promise can be dropped',async()=>{
+  for(const [pitch,claim] of [['No processing fee is charged.','processing fee is charged'],['Never pay a fee.','pay a fee'],['Insurance is free initially.','Insurance is free'],['Only employees qualify.','employees qualify'],
+    ['Interest is 12%.','Interest is 12'],['கட்டணம் இல்லை.','கட்டணம்'],['बीमा मुफ्त नहीं।','बीमा मुफ्त'],['ఫీజు లేదు.','ఫీజు']])
+    assert.deepEqual(await claimsOf(pitch,[claim]),splitPitch(pitch),pitch);
+  // Joined promises may be split only when each part keeps its own meaning.
+  assert.deepEqual(await claimsOf('No fee and EMI is ₹9.',['No fee','EMI is ₹9']),['No fee','EMI is ₹9']);
+  assert.deepEqual(await claimsOf('No fee, no penalty, and insurance is free.',['No fee','no penalty','insurance is free']),['No fee','no penalty','insurance is free']);
+  for(const [pitch,parts] of [['No processing fee and insurance charge.',['No processing fee','insurance charge']],['You will never pay a fee and get charged interest.',['You will never pay a fee','get charged interest']],
+    ['There is no fee and insurance is free if you renew.',['There is no fee','insurance is free if you renew']],['कोई शुल्क और ब्याज नहीं है।',['कोई शुल्क','ब्याज नहीं है']]])
+    assert.deepEqual(await claimsOf(pitch,parts),splitPitch(pitch),pitch);
+  assert.deepEqual(await claimsOf('Insurance is free. Insurance is free initially.',['Insurance is free']),['Insurance is free','Insurance is free initially']);
+  assert.deepEqual(await claimsOf('No fee. EMI is ₹9.',['No fee. EMI is ₹9']),['No fee','EMI is ₹9']);
+});
+test('R03 invalid or ambiguous line scores go to review',async()=>{
+  for(const bad of [pick('L1',1.2),pick('L1','0.95'),pick('L1',.49),pick('L9'),{choice:'L1',probabilities:{L1:.5,none:.5}},{choice:'L1',probabilities:{L1:.65,none:.95}},{choice:'L1',probabilities:{L1:.95,none:-.1}},{choice:'L1',probabilities:{none:.9}},{choice:'L1'}]) {
+    const {client}=model([{claim:'There is no fee',question:'Which charges apply?'}],{lines:()=>bad});
+    assert.equal((await client.check({pitch:'There is no fee.',terms:'No fee'}))[0].verdict,'review',JSON.stringify(bad));
+  }
+});
+test('R04 only completed pages are accepted',()=>{
+  const scan=status=>({status:'completed',documents:[{page_count:1,pages:[{page_num:1,status,blocks:[{text:'Fee ₹500',reading_order:1}]}]}]});
+  for(const status of ['partially_completed','cancelled','processing','queued','failed','',false]) assert.throws(()=>readPages(scan(status)),/unreadable/,String(status));
+  assert.equal(readPages(scan('completed')),'[Page 1]\nFee ₹500');
+});
+test('R05 a question keeps the currency, scale and unit of each amount',()=>{
+  for(const [claim,question] of [['Rate is 12%','Is the rate ₹12?'],['Rate is 12%','Is the rate 12?'],['Fee is ₹500','Is the fee $500?'],['Fee is ₹500','Is it 500 dollars?'],['Cover is ₹2 lakh','Is my cover ₹2?'],['Cover is ₹2 lakh crore','Is it ₹2 lakh?'],
+    ['Lock-in is 30 days','Is it 30?'],['Lock-in is 30 days','Is it 30 months?'],['EMI is eight thousand eight hundred rupees','Is the EMI eight thousand rupees?'],['कवर ₹2 लाख है','क्या कवर ₹2 है?'],['शुल्क 500 रुपये है','क्या शुल्क 500 डॉलर है?'],['காப்பீடு ₹2 லட்சம்','காப்பீடு ₹2 தானா?']])
+    assert.equal(sameTerms(question,claim),false,question);
+  for(const [claim,question] of [['Fee is ₹500','Is the fee Rs. 500?'],['Fee is ₹500','Is it 500 rupees?'],['Fee is ₹2,000','Is the ₹2000 fee refundable?'],['Lock-in is 30 days','Is the 30-day lock-in fixed?'],['Interest is 7.25% per year','Is the 7.25% annual rate fixed?'],
+    ['शुल्क ₹500 है','क्या 500 रुपये शुल्क पक्का है?'],['EMI is eight thousand eight hundred and eighty five rupees','Is eight thousand eight hundred eighty five rupees the final EMI?'],['கவர் ₹2 லட்சம்','₹2 லட்சத்தில் என்ன அடங்கும்?']])
+    assert.equal(sameTerms(question,claim),true,question);
+});
+test('R06 separate lines in Indian scripts stay separate, wrapped ones stay whole',()=>{
+  const lines=examples.tamil.pitch.replace(/\. /g,'\n');
+  assert.deepEqual(localCheck(lines,examples.tamil.terms).map(r=>r.verdict),['contradicted','supported','missing']);
+  assert.equal(localCheck(lines,examples.loan.terms).length,3);
+  assert.deepEqual(splitPitch('कोई प्रोसेसिंग शुल्क नहीं है\nमासिक किस्त ₹8,885 है\nबीमा मुफ्त मिलेगा'),['कोई प्रोसेसिंग शुल्क नहीं है','मासिक किस्त ₹8,885 है','बीमा मुफ्त मिलेगा']);
+  assert.deepEqual(splitPitch('ప్రాసెసింగ్ ఫీజు లేదు\nఈఎంఐ ₹4,500'),['ప్రాసెసింగ్ ఫీజు లేదు','ఈఎంఐ ₹4,500']);
+  for(const wrapped of ['மாதத் தவணை ₹8,885\nமுதல் மூன்று மாதங்களுக்கு மட்டும்','मासिक किस्त ₹8,885 है\nसिर्फ पहले तीन महीने के लिए','मासिक किस्त ₹8,885 है\nकेवल तीन महीने के लिए है','बीमा मुफ्त\nनहीं है','बीमा मुफ्त है\nनहीं','கட்டணம்\nஇல்லை',
+    'पहले तीन महीने के लिए\nमासिक किस्त ₹8,885 है','अगर आप रिन्यू करते हैं\nबीमा मुफ्त मिलेगा','मासिक किस्त\n₹8,885 है','किस्त ₹8,885\nप्रति माह है'])
+    assert.equal(splitPitch(wrapped).length,1,wrapped);
+});
+test('R08 a suggested question must be in the language of the promise',async()=>{
+  const ask=async(claim,question)=>(await model([{claim,question}]).client.check({pitch:claim+'।',terms:'x'}))[0].question;
+  const hindi='कैशलेस इलाज मिलेगा';
+  for(const question of ['Which hospitals are covered?','Which hospitals give इलाज for free?','எந்த மருத்துவமனை?','123?']) assert.equal(await ask(hindi,question),core.reviewQuestions['hi-IN'],question);
+  for(const question of ['कौन से अस्पताल शामिल हैं?','क्या network hospital list मिलेगी?']) assert.equal(await ask(hindi,question),question);
+  assert.equal(await ask('कोई processing fee नहीं है','क्या processing fee शून्य है?'),'क्या processing fee शून्य है?');
+  assert.equal(await ask('Cashless care is included','कौन से अस्पताल शामिल हैं?'),core.questions.review);
 });

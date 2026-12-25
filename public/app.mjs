@@ -39,7 +39,7 @@ function icon(name, e=node('b')) {
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
 const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
 let configured = false, live = false, report = [], filter = 'all', loading = false;
-let recorder = null, playback = null, dirty = false, costEdited = false, current = 'custom';
+let recorder = null, playback = null, dirty = false, sampleCost = [], unchecked = new Set(), current = 'custom';
 const dialog = $('dialog');
 function button(title,cls,fn) {
   const e=node('button',cls,title);
@@ -188,16 +188,26 @@ function updateInputs() {
   checkLength();
   show([]);
 }
-function numbers(values=[]) {
-  [...$('fields').querySelectorAll('input')].forEach((el,i)=>el.value=values[i]??'');
-  costEdited=false;
+const costFields=()=>[...$('fields').querySelectorAll('input')];
+const typedCost=()=>costFields().filter((el,i)=>el.value!==String(sampleCost[i]??''));
+function numbers(values=[],keep=[]) {
+  costFields().forEach((el,i)=>{if(!keep.includes(el)) el.value=values[i]??'';});
+  sampleCost=values;
+  unchecked=new Set(keep.filter(el=>el.value!==''));
   calculate();
+}
+// Amounts typed for an earlier document stay listed until each is changed or confirmed.
+function showUnchecked() {
+  const names=['loan amount','upfront fee','monthly EMI','number of months'];
+  const kept=costFields().map((el,i)=>unchecked.has(el)?names[i]:'').filter(Boolean);
+  $('costNote').hidden=!kept.length;
+  $('costNote').firstElementChild.textContent=kept.length?'The written terms changed. Still using the '+kept.join(', ').replace(/, ([^,]*)$/,' and $1')+' you entered. Check against the new terms.':'';
 }
 $('pitch').oninput=updateInputs;
 $('terms').oninput=()=>{
   updateInputs();
-  // Keep amounts the user typed. Only sample amounts follow the document.
-  if(!costEdited) numbers(exampleFor($('terms').value)?.numbers);
+  // Keep only the amounts the user typed. Sample amounts belong to the sample document.
+  numbers(exampleFor($('terms').value)?.numbers,typedCost());
 };
 function loadExample(id) {
   const sample=examples[id];
@@ -214,7 +224,7 @@ function loadExample(id) {
 }
 function switchExample(id) {
   const typed=dirty && ($('pitch').value || $('terms').value);
-  const cost=costEdited && [...$('fields').querySelectorAll('input')].some(e=>e.value!=='');
+  const cost=typedCost().some(e=>e.value!=='');
   if (typed || cost) {
     $('example').value=current;
     modal('Replace your inputs?', 'This clears the current pitch, terms and results on this device'+(cost?', and the amounts you entered in the loan cost calculator.':'.'),
@@ -252,7 +262,8 @@ function calculate() {
   const out=$('cost');
   out.replaceChildren();
   out.className='warning';
-  $('costTeaser').textContent='';
+  showUnchecked();
+  $('costTeaser').textContent=unchecked.size?'Check the amounts':'';
   const inputs=[...$('fields').querySelectorAll('input')];
   if (inputs.some(e=>e.value==='')) {
     out.textContent='Fill in all four amounts and terms to calculate the cost.';
@@ -267,10 +278,11 @@ function calculate() {
       s.append(node('strong','',num===null?(c.effective*100).toFixed(2)+'%':rupees.format(num)));
       out.append(s);
     }
-    $('costTeaser').textContent=rupees.format(c.cost)+' cost of borrowing';
+    if(!unchecked.size) $('costTeaser').textContent=rupees.format(c.cost)+' cost of borrowing';
   } catch(e) {out.textContent=e.message;}
 }
-$('fields').oninput=()=>{costEdited=true;calculate();};
+$('fields').oninput=e=>{unchecked.delete(e.target);calculate();};
+$('costChecked').onclick=()=>{unchecked.clear();calculate();$('calculator').querySelector('summary').focus({preventScroll:true});};
 
 $('upload').onclick=()=>{
   const input=node('input');

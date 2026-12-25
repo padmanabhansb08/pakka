@@ -1,32 +1,28 @@
-// Compares the money, time and scale words of a suggested question with its promise.
-const units = {
-  half: ['half[ -]?year','छमाही'],
-  quarter: ['quarter','तिमाही','காலாண்டு','త్రైమాసిక'],
-  year: ['years?\\b','yearly','annual','annum','yrs?\\b','p\\.?a\\b','साल','वर्ष','वार्षिक','ஆண்டு','வருட','ఏడాది','సంవత్సర','వార్షిక','বছর','বার্ষিক','ವರ್ಷ','ವಾರ್ಷಿಕ','വർഷ','വാർഷിക','વર્ષ','વાર્ષિક','ਸਾਲ','ବର୍ଷ','ବାର୍ଷିକ'],
-  month: ['month','p\\.?m\\b','महीन','महिन','माह','मासिक','மாத','నెల','মাস','ತಿಂಗಳ','ಮಾಸಿಕ','മാസ','મહિન','માસિક','ਮਹੀਨ','ମାସ'],
-  week: ['week','सप्ताह','हफ\u093c?्त','வார','వారం','সপ্তাহ','ವಾರದ','ആഴ്ച','અઠવાડિ','ਹਫ\u0a3c?ਤ','ସପ୍ତାହ'],
-  day: ['days?\\b','daily','दिन','दैनिक','நாள்','நாட்','దిన','రోజు','দিন','ದಿನ','ദിവസ','દિવસ','ਦਿਨ','ଦିନ'],
-  thousand: ['thousand','हज\u093c?ार','ஆயிர','వేల','వెయ్యి','হাজার','ಸಾವಿರ','ആയിര','હજાર','ਹਜ\u0a3c?ਾਰ','ହଜାର'],
-  lakh: ['lakhs?\\b','lacs?\\b','लाख','லட்ச','లక్ష','লাখ','লক্ষ','ಲಕ್ಷ','ലക്ഷ','લાખ','ਲੱਖ','ଲକ୍ଷ'],
-  crore: ['crores?\\b','cr\\b','करोड','கோடி','కోటి','కోట్ల','কোটি','ಕೋಟಿ','കോടി','કરોડ','ਕਰੋੜ','କୋଟି'],
-  million: ['million','mn\\b'],
-  billion: ['billion','bn\\b'],
-  percent: ['%','per ?cent','प्रतिशत','फ\u093c?ीसदी','சதவீத','விழுக்காடு','శాతం']
-};
-const normal = text => text.normalize('NFC').toLowerCase();
-// English words must start at a word boundary, so "today" is not a day and "2cr" still counts.
-const pattern = new RegExp('(?<number>\\p{N}+(?:[.,]\\p{N}+)*)|' + Object.entries(units).map(([name, words]) =>
-  '(?<' + name + '>' + words.map(w => /^[a-z]/.test(w) ? '(?<![a-z])' + w : normal(w)).join('|') + ')').join('|'), 'gu');
+// Decides whether a suggested question keeps the amounts of the promise it is about.
+import { plain, lex, read } from './amounts.mjs';
+import { sameFacts } from './facts.mjs';
 
-export function termsIn(text) {
-  return [...normal(text).matchAll(pattern)].map(({ groups }) => {
-    const [name, value] = Object.entries(groups).find(([, v]) => v !== undefined);
-    return name === 'number' ? value.replace(/,/g, '') : name;
+// Written numbers are read in English, Hindi, Tamil and Telugu. In Indian scripts, a word this
+// file does not know before "years" or "lakh" may be a number, so it must be in the promise too.
+function unreadCounts(input) {
+  const text = plain(input), tokens = lex(text), found = new Set();
+  tokens.forEach((token, i) => {
+    if (!['unit','scale'].includes(token.kind) || /^[a-z]/.test(text.slice(token.start)) || (i && /^[\s-]*$/.test(text.slice(tokens[i-1].end, token.start)))) return;
+    const word = /([\p{L}\p{M}]+)[\s-]*$/u.exec(text.slice(i ? tokens[i-1].end : 0, token.start))?.[1];
+    if (word) found.add(word + ' ' + (token.value.base ? token.value.n + token.value.base : token.value));
   });
+  return found;
 }
-// True when the question uses only terms from the promise, in the same order.
+
+// True when every amount, period and limit in the question is also in the promise.
 export function sameTerms(question, claim) {
-  const known = termsIn(claim);
-  let at = 0;
-  return termsIn(question).every(term => (at = known.indexOf(term, at) + 1) > 0);
+  const counted = unreadCounts(claim);
+  if ([...unreadCounts(question)].some(x => !counted.has(x))) return false;
+  const asked = read(question), known = read(claim);
+  // Periods, limits and time units mentioned on their own must be in the promise too.
+  const stated = new Set(known.loose), units = new Set(known.units);
+  for (const k of known.amounts) for (const [name, value] of [['bound',k.bound],['often',k.period],['direction',k.direction]]) if (value) stated.add(name + ':' + value);
+  for (const item of stated) { const period = /^often:(\d+)(mo|d)$/.exec(item); if (period) units.add(period[2] + period[1]); }
+  return [...asked.loose].every(x => stated.has(x)) && [...asked.units].every(x => units.has(x) || asked.amounts.some(a => a.length !== null)) &&
+    sameFacts(question, claim);
 }

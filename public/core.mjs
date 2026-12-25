@@ -46,9 +46,22 @@ export const reviewQuestions = {
   'gu-IN':'આ વચન અને તેની શરતો કઈ કલમમાં છે?', 'pa-IN':'ਇਹ ਵਾਅਦਾ ਅਤੇ ਇਸ ਦੀਆਂ ਸ਼ਰਤਾਂ ਕਿਸ ਧਾਰਾ ਵਿੱਚ ਹਨ?',
   'od-IN':'ଏହି ପ୍ରତିଶ୍ରୁତି ଓ ଏହାର ସର୍ତ୍ତଗୁଡ଼ିକ କେଉଁ ଧାରାରେ ଅଛି?'
 };
-export function reviewQuestion(claim, pitch = claim) {
+function languageOf(claim, pitch) {
+  const own = speechLanguage([claim]);
+  if (own !== 'en-IN') return own;
   const latin = (pitch.match(/\p{Script=Latin}/gu) || []).length, letters = (pitch.match(/\p{L}/gu) || []).length;
-  return reviewQuestions[speechLanguage([claim])] || (latin * 2 < letters && reviewQuestions[speechLanguage([pitch])]) || questions.review;
+  return latin * 2 < letters ? speechLanguage([pitch]) : own;
+}
+export const reviewQuestion = (claim, pitch = claim) => reviewQuestions[languageOf(claim, pitch)] || questions.review;
+// Mixed wording such as "क्या processing fee शून्य है?" is normal. An English question
+// with one Hindi word is not a Hindi question.
+// A usable question has words, not only symbols: at least two, with two letters or more.
+export const hasWords = text => (text.match(/\p{L}[\p{L}\p{M}]+/gu) || []).length > 1;
+export function sameLanguage(question, claim, pitch = claim) {
+  const count = pattern => (question.match(pattern) || []).length;
+  const script = scripts[languageOf(claim, pitch)];
+  const all = count(/[\p{L}\p{M}]/gu);
+  return script ? all > 0 && count(new RegExp(script.source, 'gu')) >= all * .3 : all > 0 && count(/\p{Script=Latin}/gu) >= all * .7;
 }
 
 export const limits = { pitch: 1600, terms: 18000 };
@@ -70,17 +83,95 @@ export function exampleFor(doc) {
 const normalize = text => text.trim().toLowerCase().replace(/[’]/g, "'").replace(/[.!?।]+$/, "").replace(/\s+/g, " ");
 const amount = s => Number(s.replace(/[₹,\s]/g, ""));
 const moneyToken = /₹\s*(?:[1-9]\d{0,2}(?:,\d{2})*,\d{3}|\d+)/;
-// Words that carry on the previous statement: "₹8,885 / only for the first three months".
-const condition = /^[(*[\s]*(?:only|just|but|if|unless|until|till|when|while|after|before|during|for|from|within|with|without|except|excluding|including|provided|providing|subject|as long as|and|or|per|on|up ?to|in|at|to|then|which|where|because|plus|starting|valid|applicable|conditions|t&c|केवल|सिर्फ\u093c?|लेकिन|अगर|यदि|बशर्ते|ஆனால்|மட்டும்)(?![\p{L}\p{M}\p{N}])/iu;
-// A full stop in "Rs. 8,885" or "12% p.a. for the first year" does not end the sentence.
+// A break separates two promises only if the text after it can stand alone. Text that opens
+// with a condition, an adverb ("Exclusively"), a participle ("Limited to", "Payable from") or a
+// word pointing back ("This", "It") depends on the promise before it. When unsure, the text
+// stays together: a longer claim goes to review, while a lost condition can mislead.
+const end = '(?![\\p{L}\\p{M}\\p{N}])';
+const opens = words => new RegExp('^(?:' + words + ')' + end, 'iu');
+const subordinate = opens("if|unless|until|till|when|while|whenever|once|after|before|as long as|so long as|provided|providing|because|since|though|although|but|except|where|which|who");
+const preposition = opens('for|from|within|with|without|during|per|on|up ?to|in|at|to|by|of|under|over|above|below|through|between|and|or|plus|minus|less|then|than|as|not');
+// "First month only" limits the promise before it. "First month free" is a promise of its own.
+const period = opens('new|select|selected|existing|first|initial|introductory|promotional|special|trial|temporary');
+const giveaway = /(?<![\p{L}])(?:free|zero|nil|no)(?![\p{L}])/iu;
+const qualifier = opens('only|just|valid|subject|conditions?|terms|t&c|min|max|minimum|maximum|extra|additional|starting|thereafter|afterwards|later|केवल|सिर्फ\u093c?|लेकिन|अगर|यदि|बशर्ते|ஆனால்|மட்டும்|sirf|kewal|agar|lekin|pehle');
+const adverb = /^(?!(?:month|year|quarter|week|dai|half-year|ear|fami|low-?est|on)ly)\p{L}{3,}ly(?![\p{L}])/iu;
+const participle = /^(?!(?:guarante|unlimit|assur|includ|cover)ed)\p{L}{3,}(?:ed|ing|able|ible)(?![\p{L}])/iu;
+const pointsBack = opens("it|its|that|this|these|those|such|same|the (?:same|above|offer|rate|amount|price|discount|benefit|deal)|offer|\\*");
+const restricted = /(?<![\p{L}])(?:only|limited|restricted|exclusively|valid|applies|applicable|first|initial|introductory|until|till|expires?|ends?|subject|except|excludes?|excluding)(?![\p{L}])/iu;
+const verb = /(?<![\p{L}])(?:is|are|was|were|am|will|would|can|cannot|could|may|must|shall|should|has|have|had|does|do|gets?|includes?|covers|pays|applies|applied|becomes|remains|stays|hai|hain|nahin?|milegi?a?|hogi?a?|lagegi?a?)(?![\p{L}])|(?:n|there|it|you|we|they)['’](?:t|s|re|ll|ve)(?![\p{L}])/iu;
+const subject = /^(?:you|we|they|i)(?:['’]\p{L}+)?\s+\p{L}+/iu;
+const money = /(?:₹|\$|(?<![\p{L}])(?:rs\.?|inr))\s*\p{N}|\p{N}\s*%/iu;
+const product = /(?:fees?|charges?|penalt(?:y|ies)|insurance|cover|coverage|cashback|returns?|interest|emi|bonus|refunds?|treatment|warranty|cards?|gifts?|hospitals?|visits?|loans?)$/iu;
+const unfinished = /(?<![\p{L}])(?:is|are|was|were|be|been|the|an?|of|to|for|with|and|or|not|no|never|your|our|my|by|in|on|at|from|than|any|some|every|each|this|that|only|about|if|when|has|have|had|gets?|gives?|charges?|pays?|offers?|includes?|provides?|needs?|wants?|takes?|promises?|receives?|covers?|means?|says?|will|can|do|does|did|cannot|[\p{L}]+n['’]t)$/iu;
+const strip = text => text.trim().replace(/^(?:[•*▪‣·–—-]\s+|\p{N}+[.)]\s+|[([]\s*)+/u, '');
+const sentence = text => strip(text).split(/[\n;।]|[.!?](?=\s|$)/u)[0].trim();
+const clause = text => subject.test(text) || verb.test(text);
+function dependent(text) {
+  if (preposition.test(text) || subordinate.test(text) || qualifier.test(text) || adverb.test(text)) return true;
+  if (period.test(text)) return !(giveaway.test(text) || clause(text)) || /(?<![\p{L}])(?:only|limited)(?![\p{L}])/iu.test(text);
+  if (pointsBack.test(text)) return !/^(?:this|that|these|those|the|offer)\s+\p{L}+/iu.test(text) || restricted.test(text) || /^(?:this|that|these|those)\s+(?:is|are|was|will|can)(?![\p{L}])/iu.test(text);
+  return participle.test(text) && !clause(text);
+}
+function independent(text) {
+  if (dependent(text) || !/\s/.test(text)) return false;
+  if (clause(text) || period.test(text) || /^(?:no|zero|nil|free|guaranteed|assured|unlimited)(?![\p{L}])/iu.test(text)) return true;
+  if (/(?<![\p{L}])(?:for|from|after|to|till|until|per|on|with|customers?|employees?|members?|holders?)(?![\p{L}])/iu.test(text)) return false;
+  return product.test(text) || money.test(text) && /^\p{L}/u.test(text) || /^(?:₹\s*)?[\d.,]+\s*%?\s+(?:returns?|interest|cashback|bonus|discount|refund)(?![\p{L}])/iu.test(text);
+}
+function finished(text) {
+  const plain = strip(text);
+  // "If you renew" still needs its main clause. "If you renew, insurance is free" has one.
+  if (subordinate.test(plain) && !/,\s*\S+\s+\S+/.test(plain)) return false;
+  if (preposition.test(plain) && !clause(plain)) return false;
+  return !unfinished.test(plain) && !qualifier.test(plain);
+}
+const nouns = text => new Set((text.toLowerCase().match(/\p{L}{3,}/gu) || []).filter(w => !/^(?:the|you|your|our|and|for|only|first|month|months|year|years|can|are|will|have|has|get)$/.test(w)));
+// A full stop in "Rs. 8,885", "12% p.a. for the first year" or a list number ("1. No fee")
+// does not end the sentence.
 function abbreviation(before, after) {
-  return /(?<![\p{L}\p{M}\p{N}])(?:rs|re|approx|max|min|रु|रू|ரூ|రూ|ರೂ|રૂ|രൂ|ਰੁ|টা|ଟ)$/iu.test(before) && /^\s*[₹\p{N}]/u.test(after) ||
+  return /^\s*\p{N}{1,2}$/u.test(before) && /^\s+\p{L}/u.test(after) ||
+    /(?<![\p{L}\p{M}\p{N}])(?:rs|re|approx|max|min|रु|रू|ரூ|రూ|ರೂ|રૂ|രൂ|ਰੁ|টা|ଟ)$/iu.test(before) && /^\s*[₹\p{N}]/u.test(after) ||
     /(?<![\p{L}\p{N}])p\.\s?[amd]$/iu.test(before) && /^\s*[\p{Ll}(]/u.test(after);
 }
-// Lines are often wrapped mid-sentence. Break at a line only before a clear new statement.
+// Indian scripts have no capital letters, so look at how each line ends. A line is complete
+// if it ends with an amount or a common closing verb. When unsure, keep the lines together.
+const complete = new RegExp('(?:\\p{N}%?|' + [
+  'है','हैं','होगा','होगी','होंगे','मिलेगा','मिलेगी','मिलेंगे','लगेगा','लगेगी','सकते हैं','नहीं',
+  'கிடையாது','இல்லை','உண்டு','உள்ளது','ஆகும்','கிடைக்கும்','தேவையில்லை','லாம்','இலவசம்',
+  'లేదు','ఉంది','ఉంటుంది','తుంది','వచ్చు','ఉచితం','আছে','নেই','হবে','পাবেন','ಇಲ್ಲ','ಇದೆ','ತ್ತದೆ','ഇല്ല','ഉണ്ട്','ആണ്','ലഭിക്കും',
+  'છે','નથી','મળશે','ਹੈ','ਹਨ','ਨਹੀਂ','ਮਿਲੇਗਾ','ਮਿਲੇਗੀ','ଅଛି','ନାହିଁ','ମିଳିବ'].join('|') + ')$', 'u');
+const limiting = /सिर्फ|सिर्फ\u093c|केवल|पहले|पहली|लिए|अगर|यदि|बशर्ते|लेकिन|मगर|शर्त|மட்டும|முதல்|ஆனால்|நிபந்தனை|இருந்தால்|பிறகு|మాత్రమే|మొదటి|కానీ|అయితే|షరతు|শুধু|প্রথম|যদি|ಮಾತ್ರ|ಮೊದಲ|മാത്രം|ആദ്യ|ફક્ત|માત્ર|પ્રથમ|ਸਿਰਫ|ਪਹਿਲ|କେବଳ|ପ୍ରଥମ/u;
+const attached = /^(?:नहीं|न|प्रति|हर|இல்லை|கிடையாது|లేదు|নেই|না|ಇಲ್ಲ|ഇല്ല|નથી|ਨਹੀਂ|ନାହିଁ)(?![\p{L}\p{M}])/u;
+function separateLines(before, after) {
+  const next = after.trim().split(/[\n;।]|[.!?](?=\s|$)/u)[0].trim();
+  return complete.test(before.trim()) && complete.test(next) && /\s/.test(next) && !attached.test(next) &&
+    !limiting.test(next) && !/अगर|यदि|பிறகு|இருந்தால்|అయితే|যদি/u.test(before);
+}
 function carriesOn(before, separator, after) {
-  if (condition.test(after) || condition.test(before)) return true;
-  return !separator.includes(';') && !/^\s*(?:\p{Lu}|[•*▪‣·–—-]\s|\p{N}+[.)]\s)/u.test(after);
+  const next = sentence(after), bullet = /^\s*(?:[•*▪‣·–—-]\s|\p{N}+[.)]\s)/u.test(after);
+  if (/^\P{L}*\p{Lo}/u.test(next)) {
+    if (qualifier.test(next)) return true;
+    return !bullet && !separator.includes(';') && !separateLines(before, next);
+  }
+  if (dependent(next)) return true;
+  if (separator.includes(';') || bullet) return false;
+  // "The EMI is valid only for..." restricts the EMI promised on the line before.
+  if (restricted.test(next) && [...nouns(next)].some(word => nouns(before).has(word))) return true;
+  const last = strip(before);
+  if (/\p{Lo}[\p{L}\p{M}]*$/u.test(last) ? !complete.test(last) : !finished(before)) return true;
+  // Without a capital letter this may be one wrapped sentence, such as "You cannot claim / free
+  // insurance". Separate it only when the line before has no such negation.
+  if (!/^\P{L}*\p{Lu}/u.test(next) && (!/^(?:(?:no|free|zero|your?|there|we)(?![\p{L}])|\p{N})/iu.test(next) ||
+      !independent(last) || /(?<![\p{L}])(?:not|never|cannot|without|nobody|\p{L}+n['’]t)(?![\p{L}])/iu.test(last))) return true;
+  return !independent(next);
+}
+// "Limited to the first month." is a fragment even after a full stop.
+function fragment(after) {
+  const next = sentence(after);
+  if (!next) return false;
+  if (/^\P{L}*\p{Lo}/u.test(next)) return limiting.test(next) && !complete.test(next);
+  return dependent(next) && !clause(next) && !money.test(next) && !/^(?:it|this|that)(?![\p{L}])/iu.test(next);
 }
 export function splitPitch(text) {
   const parts = [];
@@ -89,7 +180,7 @@ export function splitPitch(text) {
     const end = match.index + match[0].length, before = text.slice(start, match.index), after = text.slice(end);
     if (before.trim() && after.trim()) {
       const stop = match[0].match(/[.!?।]/g);
-      if (stop ? stop.join('') === '.' && abbreviation(before, after) : carriesOn(before, match[0], after)) continue;
+      if (stop ? !stop.includes('?') && (stop.join('') === '.' && abbreviation(before, after) || fragment(after)) : carriesOn(before, match[0], after)) continue;
     }
     parts.push(before);
     start = end;

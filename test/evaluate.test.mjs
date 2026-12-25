@@ -26,3 +26,13 @@ test('evaluation catches extra, omitted and incorrectly cited findings',()=>{
   assert.equal(evaluated.extra,1);
   assert.equal(evaluated.rows.filter(row=>row.pass).length,0);
 });
+test('R02 evaluation gives no credit for altered amounts, units or evidence',()=>{
+  const damaged=(id,change)=>{const c=cases[id];const rows=splitPitch(c.pitch).map((claim,i)=>({claim,verdict:c.want[i][0],line:c.want[i][1]||undefined,quote:c.want[i][1]?c.terms.split('\n')[c.want[i][1]-1]:''}));
+    assert.ok(grade(id,structuredClone(rows)).rows.every(r=>r.pass),id);change(rows);const g=grade(id,rows);return g.extra>0||g.rows.some(r=>!r.pass);};
+  assert.ok(damaged('creditCard',r=>r[2].claim=r[2].claim.replace('3.5','35')));
+  assert.ok(damaged('loan',r=>r[1].claim=r[1].claim.replace('₹','$')));
+  assert.ok(damaged('loan',r=>r[1].claim=r[1].claim.replace('8,885','8.885')));
+  assert.ok(damaged('policy',r=>r[0].claim=r[0].claim.replace('%','')));
+  assert.ok(damaged('loan',r=>r[2].quote='Insurance is included'));
+  assert.ok(damaged('loan',r=>r[0].claim=undefined));
+});

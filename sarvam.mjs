@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { linesOf, splitPitch, reviewQuestion, limits, speechLanguages } from './public/core.mjs';
+import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages } from './public/core.mjs';
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 
@@ -31,11 +31,16 @@ const MAX_CLAIMS = 30;
 const LINES_PER_QUESTION = 200; // Prism accepts at most 255 options.
 
 const wordsOnly = text => (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
-// A follow-up question must not repeat the promise or change its amounts, scale or period.
-function safeQuestion(question, claim, fallback) {
-  return typeof question === 'string' && question.length <= 180 && question.endsWith('?') &&
-    wordsOnly(question) !== wordsOnly(claim) && sameTerms(question, claim) ? question : fallback;
+// A follow-up question must not repeat the promise, change its amounts, currency, scale or
+// period, or switch language.
+export function questionProblem(question, claim, pitch = claim) {
+  if (typeof question !== 'string' || !hasWords(question)) return 'empty';
+  if (question.length > 180 || !question.trim().endsWith('?')) return 'format';
+  if (wordsOnly(question) === wordsOnly(claim)) return 'repeated';
+  if (!sameTerms(question, claim)) return 'terms';
+  return sameLanguage(question, claim, pitch) ? '' : 'language';
 }
+const safeQuestion = (question, claim, pitch, fallback) => questionProblem(question, claim, pitch) ? fallback : question.trim();
 const oneLine = text => text.replace(/\s+/g, ' ');
 function lineQuestion(claim, rows, describe) {
   return { type:'choice', instructions: GUARD + 'Which line of the document is the most relevant to whether this promise is true: ' + JSON.stringify(oneLine(claim)) + '?',
@@ -43,7 +48,12 @@ function lineQuestion(claim, rows, describe) {
 }
 // Returns a row, null when no line is relevant, or undefined when the answer is unusable.
 function pickedRow(answer, rows) {
-  if (typeof answer?.choice !== 'string' || !(answer.probabilities?.[answer.choice] >= .5)) return undefined;
+  const probs = answer?.probabilities;
+  if (typeof answer?.choice !== 'string' || !probs || !Object.hasOwn(probs, answer.choice)) return undefined;
+  const chosen = probs[answer.choice], entries = Object.entries(probs);
+  // Every supplied score must be valid, and the choice must be the clear winner.
+  if (entries.some(([id, n]) => !Number.isFinite(n) || n < 0 || n > 1 || (id !== answer.choice && n >= chosen)) ||
+      chosen < .5 || entries.reduce((sum, [, n]) => sum + n, 0) > 1.005) return undefined;
   return answer.choice === 'none' ? null : rows.find(row => 'L'+row.line === answer.choice);
 }
 
@@ -72,6 +82,22 @@ export function locate(pitch, claim) {
   return new RegExp(whole, 'iu').exec(pitch)?.[0] || '';
 }
 
+// One dropped word can reverse a promise ("No fee" and "fee"), so a sentence is split only if
+// the parts cover all of it, joined by commas or "and", and each can stand alone. Indian
+// languages often put "not" at the end, where it covers both parts, so those stay whole.
+const standsAlone = /^(?:you|we|they|it|there|this|no|zero)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:is|are|will|can|has|have)(?![\p{L}\p{M}])/iu;
+const shared = /(?<![\p{L}\p{M}])(?:if|unless|until|only|provided|subject|as long as|except|when|after|before)(?![\p{L}\p{M}])/iu;
+function splitJoined(part, found) {
+  if (found.length < 2 || shared.test(part) || !/^[\p{Script=Latin}\P{L}]*$/u.test(part)) return null;
+  let end = 0;
+  for (const { claim } of found) {
+    const start = part.indexOf(claim, end), gap = part.slice(end, start);
+    if (start < 0 || (end ? !/^\s*(?:,|,?\s*(?:and|&))\s+$/i.test(gap) || !standsAlone.test(claim) : start > 0)) return null;
+    end = start + claim.length;
+  }
+  return end === part.length ? found : null;
+}
+
 export function decide(item, answer) {
   const { claim, row, question } = item;
   const fallback = review(item);
@@ -92,10 +118,13 @@ export function readPages(result) {
   const doc = result?.documents?.[0];
   const pages = doc?.pages;
   const fail = () => { throw new Problem('Some pages were unreadable. Try a clearer document or paste the complete text.', 422); };
-  if (result?.status !== 'completed' || result.documents?.length !== 1 || doc?.partial ||
+  // Sarvam documents a lowercase text status on every page. Anything else is unverified.
+  if (result?.status !== 'completed' || result.documents?.length !== 1 || doc?.partial || result.usage?.pages_failed ||
+      (doc?.status !== undefined && doc.status !== 'completed') ||
       !Array.isArray(pages) || !pages.length || doc.page_count !== pages.length) fail();
   const text = [...pages].sort((a,b) => a.page_num - b.page_num).map((p, i) => {
-    if (p.page_num !== i+1 || !Array.isArray(p.blocks) || /failed|error|rejected/i.test(p.status)) fail();
+    if (p?.page_num !== i+1 || p.status !== 'completed' || !Array.isArray(p.blocks) ||
+        p.blocks.some(b => !b || typeof b !== 'object' || (b.text != null && typeof b.text !== 'string'))) fail();
     const blocks = [...p.blocks].sort((a,b) => a.reading_order - b.reading_order)
       .map(b => typeof b.text === 'string' ? tableText(b.text) : '').filter(s => s.trim());
     if (!blocks.length) fail();
@@ -141,30 +170,27 @@ export function sarvam(key, send = fetch, delay = wait) {
       messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch})}]
     });
     // The model can alter an amount while copying, skip a sentence or return cut-off
-    // JSON. Keep only exact copies, then check the original sentence for the rest.
+    // JSON. Use its text only for exact copies, and check the original sentence for the rest.
     let claims;
     try { claims = JSON.parse(response?.choices?.[0]?.message?.content)?.claims; } catch {}
     if (!Array.isArray(claims)) claims = [];
-    let items = [];
-    for (const c of claims) {
-      const claim = typeof c?.claim === 'string' ? locate(pitch, c.claim) : '';
-      if (!claim || items.some(it => it.claim === claim)) continue;
-      const fallback = reviewQuestion(claim, pitch);
-      items.push({claim, fallback, question:safeQuestion(c.question, claim, fallback)});
-    }
+    const items = [];
     for (const part of splitPitch(pitch)) {
-      if (items.some(x => locate(x.claim, part))) continue;
-      // Two or more leftover words may be a condition ("if you pay yearly"), so check
-      // the whole sentence rather than a shortened promise.
-      const inside = items.filter(x => locate(part, x.claim));
-      const leftover = inside.reduce((text, x) => text.replace(x.claim, ' '), part).match(/[\p{L}\p{M}\p{N}]+/gu) || [];
-      if (inside.length && leftover.length < 2) continue;
-      items = items.filter(x => !inside.includes(x));
-      const fallback = reviewQuestion(part, pitch);
-      items.push({claim:part, fallback, question:fallback, restored:true});
+      const found = [];
+      for (const c of claims) {
+        const claim = typeof c?.claim === 'string' ? locate(part, c.claim) : '';
+        if (claim && !found.some(x => x.claim === claim)) found.push({claim, question:c.question});
+      }
+      const whole = found.find(x => x.claim === part);
+      const kept = whole ? [whole] : splitJoined(part, found.sort((x, y) => part.indexOf(x.claim) - part.indexOf(y.claim))) ||
+        [{claim:part, restored:true}];
+      for (const { claim, question, restored } of kept) {
+        if (items.some(x => x.claim === claim)) continue;
+        const fallback = reviewQuestion(claim, pitch);
+        items.push({claim, fallback, question:safeQuestion(question, claim, pitch, fallback), restored});
+      }
     }
     if (items.length > MAX_CLAIMS) throw new Problem('Too many statements to check at once. Try a shorter pitch.', 422);
-    items.sort((x, y) => pitch.indexOf(x.claim) - pitch.indexOf(y.claim));
     // Prism picks both the verdict and the line. It sees the document and one promise
     // per question, not the rest of the pitch, which made it doubt true promises.
     const decisions = async asked => Object.keys(asked).length ?
