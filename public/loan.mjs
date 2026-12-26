@@ -27,7 +27,13 @@ const nil = /(?:^\s*(?:no|zero|nil)\s+process\p{L}*\s+(?:fees?|charges?)|(?:[:|=
 // A figure with a condition, a choice or a range is not the figure for this loan.
 const conditional = /(?<![\p{L}\p{M}])(?:if|unless|else|otherwise|or|whichever|higher|lower|minimum|maximum|min|max|up\s*to|between|existing|select(?:ed)?|new customers?|only for|revis\p{L}*|example|e\.g|illustrat\p{L}*|holiday|moratorium|may|subject to|starting|onwards|अगर|यदि|या|अधिकतम|न्यूनतम|उदाहरण|அல்லது|அதிகபட்ச\p{L}*|குறைந்தபட்ச\p{L}*|உதாரண\p{L}*)(?![\p{L}\p{M}])|\d\s*(?:to|-|–|से)\s*\d+\s*(?:months?|years?|महीन|माह|साल)/u;
 // The calculator assumes one payment a month.
-const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|half[\s-]?yearly|yearly|annually|daily|bullet|(?:per|a|every|each)\s+(?:week|fortnight|quarter|day))(?![a-z])|साप्ताहिक|तिमाही|दैनिक|வாராந்திர|காலாண்டு/u;
+const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|half[\s-]?yearly|yearly|annually|daily|bullet|(?:per|a|every|each)\s+(?:\d+\s+)?(?:weeks?|fortnights?|quarters?|days?))(?![a-z])|साप्ताहिक|तिमाही|दैनिक|हफ्त|हफ़्त|सप्ताह|रोज़ाना|रोजाना|வார(?:த்|ம்|ா)|காலாண்டு|தினசரி|நாள்தோறும்/u;
+// Nor may it be assumed. Some row about the instalment must say that it is monthly, as "EMI" does.
+const monthly = /(?<![a-z])(?:e[mp]is?|monthly|(?:per|a|every|each)\s+month)(?![a-z])|मासिक|माहवार|(?:हर|प्रति)\s*(?:माह|महीन)|ईएमआई|மாத(?:த்|ாந்த|\s*தவணை|ந்தோறும்)|ஒவ்வொரு\s*மாத|இஎம்ஐ|ஈஎம்ஐ/u;
+const everyFewMonths = /(?<![a-z])(?:bi-?|(?:two|three|four|six|\d{1,2})-)monthly/u;
+// A fee that comes back, or is added to the loan, is not a fee deducted at the start.
+const feeMoves = /(?<!non[\s-]?)(?<!not\s)(?<!not\s+be\s)refund(?:ed|able)?(?![a-z])|cash\s?back|(?:added|add|included)\s+(?:to|in)\s+(?:the\s+|your\s+)?(?:loan|principal|emi)|capitali[sz]ed|(?:लोन|ऋण|कर्ज)[^।]*?(?:जोड़|शामिल)|(?:वापस|लौटा)(?!\s*नहीं)|கடன[^.]*?சேர்க்கப்படும்|திருப்பித்\s*தரப்படும்/u;
+const paymentMoves = /waive[ds]?(?![a-z])|cash\s?back|माफ|தள்ளுபடி/u;
 // The RBI key facts format puts the unit in the label: "EPI (₹) | 8,885".
 const labelUnit = /\((?:in\s+)?(?:₹|rs\.?|inr|rupees)\)/u;
 
@@ -142,6 +148,10 @@ export function loanFacts(terms) {
   }
   const extra = rows.filter(row => (otherCharge.test(row.clean) || preEmi.test(row.clean)) && rupeesOn(row).length);
   if (extra.length) notes.push('other');
+  const pays = lowered.filter(row => !aside.test(row.clean) && fields.payment.test(row.clean));
+  if (found.payment && !pays.some(row => monthly.test(row.text.normalize('NFC').toLowerCase()))) { delete found.payment; doubt('payment', pays); }
+  doubt('payment', pays.filter(row => paymentMoves.test(row.clean) || everyFewMonths.test(row.text.toLowerCase())));
+  doubt('fee', lowered.filter(row => fields.fee.test(row.clean) && feeMoves.test(row.clean)));
   if (rows.some(row => /floating|variable|repo rate|फ्लोटिंग|step.?up/u.test(row.clean))) notes.push('floating');
   return { found, missing, unclear, notes, extra:extra.map(({ line, text }) => ({ line, quote:text.trim() })) };
 }

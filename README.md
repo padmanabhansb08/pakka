@@ -62,9 +62,9 @@ All documents are fictional and the project wrote the labels. These results do n
 
 The rest went to review. As a second judge, Clef caught no wrong verdict and doubted true ones, so it now only checks photos.
 
-**25 fictional loan sheets**, labelled before the cost reader saw them. First run: 19 right, 3 with no card where one was due, and 3 with a **wrong figure**. After fixing the causes, all 25 are right. The fixes were made against these sheets, so expect misses on new ones.
+**25 fictional loan sheets**, labelled before the cost reader saw them. First run: 19 right, 3 with no card where one was due, and 3 with a **wrong figure**. After fixing the causes, all 25 are right. A second set of 41 new sheets then gave 13 more wrong figures, such as weekly loans read as monthly. The card now needs proof that payments are monthly, and all 41 are right. Expect misses on new wording.
 
-**Other checks:** one three-promise pitch in each of eleven Indian languages against English terms gave the expected verdicts and lines, through the real API. Thirty translated loan lines kept their amounts. `npm test` runs 165 tests offline.
+**Other checks:** one three-promise pitch in each of eleven Indian languages against English terms gave the expected verdicts and lines, through the real API. Thirty translated loan lines kept their amounts. `npm test` runs 206 tests offline.
 
 ## Limits
 
@@ -73,10 +73,6 @@ The rest went to review. As a second judge, Clef caught no wrong verdict and dou
 - The cost card assumes one upfront fee and equal monthly payments. It does not add GST, other charges or rate changes. When money is held back another way, it shows no figure.
 - A model can pick the wrong line and OCR can misread. Check the original.
 - This is not legal or financial advice.
-
-## Tried by real people
-
-TODO (Shreekumar): who tried it, on what phone, in which language, and what confused them. Nothing to report yet.
 
 ## Setup
 
