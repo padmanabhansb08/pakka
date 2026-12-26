@@ -16,7 +16,7 @@
 ## Try it in 30 seconds
 
 1. Open [the site](https://pakka-0iod.onrender.com). On free hosting, the first visit can take up to a minute.
-2. Select **Check promises**. The fictional loan is already filled in, and this runs the real Sarvam models.
+2. The page opens with a saved result from a real check of a fictional loan. Select **Check promises** to run it again on the real Sarvam models.
 3. Open the red card to see the exact line that contradicts the agent, and a question to ask.
 4. Scroll to **Get it in writing** for a ready message to the agent.
 5. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
@@ -83,7 +83,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 135 passing |
+| Project tests, offline | 137 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
