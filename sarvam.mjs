@@ -32,12 +32,15 @@ const RETRY_WAITS = [1500, 4000];
 const LINES_PER_QUESTION = 200; // Prism accepts at most 255 options.
 
 const wordsOnly = text => (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
+const garbled = /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}]\p{Script=Latin}/u;
 // A follow-up question must not repeat the promise, change its amounts, currency, scale or
 // period, or switch language.
 export function questionProblem(question, claim, pitch = claim) {
   if (typeof question !== 'string' || !hasWords(question)) return 'empty';
   if (question.length > 180 || !question.trim().endsWith('?')) return 'format';
   if (wordsOnly(question) === wordsOnly(claim)) return 'repeated';
+  // A model can finish an Indian word in English letters, as in "ಪ್ರೊಸೆಸಿing".
+  if (garbled.test(question)) return 'garbled';
   if (!sameTerms(question, claim)) return 'terms';
   return sameLanguage(question, claim, pitch) ? '' : 'language';
 }
