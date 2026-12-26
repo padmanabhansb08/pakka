@@ -47,7 +47,7 @@ export const voicedLanguages = speechLanguages.filter(id => id !== 'as-IN');
 // Marathi shares Devanagari with Hindi. These words, and the letter ळ, tell it apart.
 const marathi = /ळ|(?<![\p{L}\p{M}])(?:आहे|आहेत|आणि|नाही)(?![\p{L}\p{M}])/u;
 // Assamese shares the Bengali script. The letters ৰ and ৱ, and these words, tell it apart.
-const assamese = /[ৰৱ]|(?<![\p{L}\p{M}])(?:নালাগে|নহ(?:\u09DF|\u09AF\u09BC))(?![\p{L}\p{M}])/u;
+const assamese = /[ৰৱ]|(?<![\p{L}\p{M}])(?:নালাগে|নহ(?:\u09DF|\u09AF\u09BC)|হৈছে|লাগিব|কিমান|মাচুল)(?![\p{L}\p{M}])/u;
 const sharedScript = { 'mr-IN':'hi-IN', 'as-IN':'bn-IN' };
 const scriptOf = id => scripts[sharedScript[id] || id];
 // Use an Indian-language voice only when every promise is written in that script.

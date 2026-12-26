@@ -88,6 +88,14 @@ function pickedRow(answer, rows) {
   return answer.choice === 'none' ? null : rows.find(row => 'L'+row.line === answer.choice);
 }
 
+// A silent or very long recording gives a transcript that cannot be used.
+function heard(transcript) {
+  const text = typeof transcript === 'string' ? transcript.trim() : '';
+  if (!text) throw new Problem('Nothing clear was heard. Record again, closer to the microphone, or type the pitch.', 422);
+  if (text.length > limits.pitch) throw new Problem('The recording holds too much to check at once. Record a shorter pitch.', 422);
+  return text;
+}
+
 function validateText(value, max, what) {
   if (typeof value !== 'string' || !value.trim() || value.length > max)
     throw new Problem('Enter ' + what + ' (up to ' + max + ' characters).');
@@ -240,14 +248,14 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
         await delay(asked > 0 ? Math.min(asked, 10000) : RETRY_WAITS[attempt]);
       }
       if (!response.ok) {
-        if ([401,403].includes(response.status)) throw new Problem('Sarvam rejected the key. Check .env and restart.', 502);
+        if ([401,403].includes(response.status)) throw new Problem('Sarvam rejected the key. Demo mode still works. If this is your server, check .env and restart.', 502);
         if (response.status === 429) throw new Problem('Sarvam rate limit reached. Wait a minute before trying again.', 429);
-        throw new Problem('Sarvam returned ' + response.status + ' on ' + path.split('/').at(-1) + '. Check the input or account credits.', 502);
+        throw new Problem('Sarvam returned ' + response.status + ' on ' + path.split('/').at(-1) + '. Nothing you entered was lost. Try again in a minute.', 502);
       }
       return response.status === 204 ? {} : await response.json();
     } catch (err) {
       if (err instanceof Problem) throw err;
-      throw new Problem('Could not reach Sarvam or read its response. No result was assumed.', 502);
+      throw new Problem('Could not reach Sarvam or read its response. No result was assumed. Try again in a moment.', 502);
     }
   }
   // Terms read from a photo can carry a misread amount, which would make a promise look contradicted
@@ -366,7 +374,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     form.set('language', ['ta-IN','hi-IN','en-IN'].includes(language) ? language : 'indic');
     form.set('output_format', 'json');
     const job = await api('/doc-ai/v1/job/parse', form);
-    if (!/^[a-z0-9_-]{1,128}$/i.test(job?.job_id || '')) throw new Problem('No valid document job ID returned.',502);
+    if (!/^[a-z0-9_-]{1,128}$/i.test(job?.job_id || '')) throw new Problem('Sarvam did not start reading the file. Try again, or paste the text.',502);
     const base = '/doc-ai/v1/job/' + job.job_id;
     const end = Date.now()+100000;
     for (let i=0; i<40 && Date.now()<end; i++) {
@@ -376,7 +384,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       if (['partially_completed','rejected','failed','cancelled'].includes(poll.status))
         throw new Problem('Document AI did not read the entire document. Please paste the text or try a clearer scan.',422);
     }
-    throw new Problem('Reading took too long. Check the job in Indus before retrying to avoid a duplicate charge.',504);
+    throw new Problem('Reading took too long, and the file was not sent again. Try once more in a few minutes, or paste the text.',504);
   }
   // Reads a Dictate job until it has finished, or gives up after this many reads.
   async function finished(path, reads) {
@@ -400,7 +408,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     form.set('language_code', 'auto');
     // Each job is billed, so it is created once and never again, even after a busy reply.
     const made = await api('/v2/dictate/jobs', form, {once:true});
-    if (!/^[a-z0-9-]{1,128}$/i.test(made?.job_id || '')) throw new Problem('No valid transcription job ID returned.', 502);
+    if (!/^[a-z0-9-]{1,128}$/i.test(made?.job_id || '')) throw new Problem('Sarvam did not start the transcription. Try again, or type the pitch.', 502);
     const path = '/v2/dictate/jobs/' + made.job_id;
     const job = await finished(path, POLLS);
     if (!job) {
@@ -427,7 +435,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     form.set('mode','transcribe');
     form.set('language_code','unknown');
     const res = await api('/speech-to-text',form);
-    return {text:validateText(res?.transcript,limits.pitch,'a clear, shorter voice clip')};
+    return {text:heard(res?.transcript)};
   }
   async function speak(data) {
     const text = validateText(data?.text,2500,'the summary');
@@ -476,12 +484,12 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
   // voice is used on purpose: the speaker's own voice is never cloned.
   async function dub(file, language) {
     if (!DUB_LANGUAGES.includes(language)) throw new Problem('Choose a supported language.');
-    if (file.size > DUB_BYTES) throw new Problem('This recording is too large to dub.', 413);
+    if (file.size > DUB_BYTES) throw new Problem('This recording is too large to dub. Record a shorter one.', 413);
     const target = language === 'od-IN' ? 'or-IN' : language;
     const made = await api('/dubbing/jobs', {src_lang:'auto', target_langs:[target], export_options:['audio_vocals'],
       voice_cloning:false, voice_id:'shubh', num_speakers:1, job_name:'bareeki'});
     const {job_id:job, upload_url:upload} = made?.data || {};
-    if (!JOB_ID.test(job || '') || !String(upload).startsWith('https://')) throw new Problem('No valid dubbing job returned.', 502);
+    if (!JOB_ID.test(job || '') || !String(upload).startsWith('https://')) throw new Problem('Content Studio did not start the dubbing. Try again.', 502);
     // The upload address is signed. The key is never sent to it.
     let sent;
     try {

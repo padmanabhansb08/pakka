@@ -31,7 +31,7 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
         headers:{ Authorization:'Bearer ' + key, 'X-Panja-Origin':'managed_agents', 'Content-Type':'application/json' },
         ...(body ? { body:JSON.stringify(body) } : {}) });
       text = await response.text();
-    } catch { throw new Problem('Could not reach the Sarvam agent. No answer was assumed.', 502); }
+    } catch { throw new Problem('Could not reach the Sarvam agent. No answer was assumed. Ask again.', 502); }
     if (!response.ok) throw new Problem('The Sarvam agent returned ' + response.status + '. Try again later.', 502);
     return text;
   }
@@ -42,7 +42,7 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
     const listed = json(await call('GET', '/v2/agents'))?.data?.find(a => a.name === AGENT);
     if (listed) return listed.id;
     const id = json(await call('POST', '/v2/agents', { name:AGENT, instructions, settings }))?.id;
-    if (!id) throw new Problem('The Sarvam agent could not be created.', 502);
+    if (!id) throw new Problem('The Sarvam agent could not be created. Try again later.', 502);
     await call('POST', '/v2/agents/' + id + '/versions', { note:'First version' });
     await call('POST', '/v2/agents/' + id + '/deploy', {});
     return id;
@@ -57,7 +57,7 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
     agent ||= find().catch(error => { agent = null; throw error; });
     const agentId = await agent;
     const session = json(await call('POST', '/v1/conversations', { agentId }))?.id;
-    if (!session) throw new Problem('The Sarvam agent could not start a session.', 502);
+    if (!session) throw new Problem('The Sarvam agent could not start a session. Ask again.', 502);
     let got;
     try {
       const language = new Intl.DisplayNames(['en'], { type:'language' }).of(speechLanguage([question]).replace('od-', 'or-').slice(0, 2));

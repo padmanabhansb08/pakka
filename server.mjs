@@ -116,7 +116,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       } finally { active--; }
     } catch(err) {
       if (err instanceof Problem) return json(err.status,{error:err.message});
-      json(500,{error:'Could not complete this operation. No result was assumed.'});
+      json(500,{error:'Could not complete this operation. No result was assumed. Try again.'});
     }
   });
 }

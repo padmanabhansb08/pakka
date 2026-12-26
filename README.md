@@ -35,7 +35,7 @@ Code reads these figures and does the sum. No model is involved. If a figure is 
 
 ## Your language
 
-Speak or type the promise in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu, while the paper stays in English. Or type it in Assamese: speech in Assamese has not been tried, **Listen** does not read it, and a short Assamese sentence without ৰ or ৱ is taken for Bengali. Under a quoted line, **Translate this line** reads it in your language. The original line stays the evidence, and a translation that changes or loses an amount is not shown.
+Speak or type the promise in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu, while the paper stays in English. Or type it in Assamese: speech in Assamese has not been tried, **Listen** does not read it, and a short Assamese sentence with neither ৰ nor ৱ nor a common Assamese word is taken for Bengali. Under a quoted line, **Translate this line** reads it in your language. The original line stays the evidence, and a translation that changes or loses an amount is not shown.
 
 The page is available in English, Hindi and Tamil. The Hindi and Tamil wording has not yet been checked by a fluent speaker.
 
@@ -94,7 +94,7 @@ flowchart TB
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
 | Two typed Assamese pitches, five promises, against English terms, through the real API | All five gave the expected verdicts and lines |
-| Project tests, offline | 180 passing |
+| Project tests, offline | 184 passing |
 
 Three runs were made when Clef was first limited to photos, and the fourth after supported lines joined the photo check. The evaluation uses no photo, so Clef is not called in any of them.
 
