@@ -58,7 +58,7 @@ All documents are fictional and the project wrote the labels. These results do n
 | Prism alone | 57 | 0 |
 | Clef also had to agree | 55, 56 | 0 |
 | Clef checks photos only | 56, 57, 57, 57 | 0 |
-| Current: code builds the questions | 57, 57 | 0 |
+| Current: code builds the questions | 57, 57, 57, 57 | 0 |
 
 The rest went to review. As a second judge, Clef caught no wrong verdict and doubted true ones, so it now only checks photos.
 
