@@ -111,7 +111,7 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate and Explain send one quoted line. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate and Explain send one quoted line and Dub sends your recording. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
@@ -351,6 +351,7 @@ function loadExample(id) {
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
   termsPhoto='';
+  keepRecording(null);
   dirty=false;
   notify();
   checkLength();
@@ -468,6 +469,47 @@ $('record').onclick=()=>{
   modal('Record up to 3 minutes','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch. A recording over 25 seconds takes a little longer.',
     button('I have permission · Start recording','black',startRecording));
 };
+// The last recording made here, kept in memory only, so that it can be dubbed.
+let spoken=null;
+for (const [id,name] of [['hi-IN','हिन्दी'],['en-IN','English'],['ta-IN','தமிழ்'],['te-IN','తెలుగు'],['bn-IN','বাংলা'],['mr-IN','मराठी'],['gu-IN','ગુજરાતી'],['kn-IN','ಕನ್ನಡ'],['ml-IN','മലയാളം'],['pa-IN','ਪੰਜਾਬੀ'],['od-IN','ଓଡ଼ିଆ']])
+  $('dubLang').add(new Option(name,id));
+function keepRecording(blob,text) {
+  spoken=blob&&{blob};
+  $('dubBox').hidden=!blob;
+  $('dubNote').textContent='';
+  $('dubAudio').hidden=true;
+  $('dubAudio').removeAttribute('src');
+  $('dub').disabled=false;
+  if (!blob) return;
+  const said=speechLanguage([text]), own=voices[lang()];
+  $('dubLang').value=own!==said?own:said==='en-IN'?'hi-IN':'en-IN';
+}
+$('dub').onclick=async ()=>{
+  const job=spoken;
+  if (!job) return;
+  // A new recording or a cleared form makes this answer stale.
+  const stale=()=>spoken!==job;
+  $('dub').disabled=true;
+  $('dubAudio').hidden=true;
+  $('dubNote').textContent='Dubbing with Content Studio. This takes about a minute. Sarvam keeps dubbing jobs and their audio.';
+  try {
+    const made=await api('dub',job.blob,$('dubLang').value);
+    for (let i=0;i<40;i++) {
+      await new Promise(next=>setTimeout(next,5000));
+      if (stale()) return;
+      const got=await api('dubbed',{job:made.job});
+      if (stale()) return;
+      if (got.done) {
+        $('dubAudio').src='data:audio/wav;base64,'+got.audio;
+        $('dubAudio').hidden=false;
+        $('dubNote').textContent='Dubbed by Content Studio in a preset voice. It is a translation, so check amounts against the transcript.';
+        return;
+      }
+    }
+    throw Error('Dubbing is taking too long. It was not sent again.');
+  } catch(e) {if (!stale()) $('dubNote').textContent=e.message;}
+  finally {if (!stale()) $('dub').disabled=false;}
+};
 async function startRecording() {
   dialog.close();
   stopAudio();
@@ -500,9 +542,12 @@ async function startRecording() {
       finish();
       busy(true,seconds>25?'Transcribing a long recording…':'Transcribing…');
       try {
-        const res=await api('transcribe',new Blob(pieces,{type}),'',seconds);
+        const blob=new Blob(pieces,{type});
+        const res=await api('transcribe',blob,'',seconds);
         $('pitch').value=res.text;
         updateInputs();
+        // Dubbing is billed by the minute, so it is offered for recordings of up to a minute.
+        keepRecording(seconds<=60?blob:null,res.text);
         notify('Review the transcript and correct any misheard amounts before checking.');
       } catch(e) {notify(e.message);}
       finally {busy(false);}

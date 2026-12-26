@@ -40,6 +40,10 @@ const LONG_AUDIO_BYTES = 4*1024*1024;
 // Dictate asks for reads at least 5 seconds apart.
 const POLL_MS = 5000, POLLS = 16, LATER_POLLS = 60;
 const RETRY_WAITS = [1500, 4000];
+// Content Studio dubbing calls Odia or-IN; the rest of the app calls it od-IN.
+const DUB_LANGUAGES = ['en-IN','hi-IN','ta-IN','te-IN','bn-IN','mr-IN','gu-IN','kn-IN','ml-IN','pa-IN','od-IN'];
+const DUB_BYTES = 4*1024*1024;
+const JOB_ID = /^[a-z0-9_-]{1,64}$/i;
 const LINES_PER_QUESTION = 200; // Prism accepts at most 255 options.
 // How sure Clef must be that the photo shows a cited line's amount.
 const PHOTO_MATCH = .85;
@@ -463,5 +467,39 @@ export function sarvam(key, send = fetch, delay = wait) {
       throw new Problem('A plain explanation could not be trusted with this line, so it is not shown. Read the original line.', 502);
     return {text:out};
   }
-  return {check, document, transcribe, speak, translate, explain};
+  // Plays a recorded pitch back in another language with Content Studio dubbing. A preset
+  // voice is used on purpose: the speaker's own voice is never cloned.
+  async function dub(file, language) {
+    if (!DUB_LANGUAGES.includes(language)) throw new Problem('Choose a supported language.');
+    if (file.size > DUB_BYTES) throw new Problem('This recording is too large to dub.', 413);
+    const target = language === 'od-IN' ? 'or-IN' : language;
+    const made = await api('/dubbing/jobs', {src_lang:'auto', target_langs:[target], export_options:['audio_vocals'],
+      voice_cloning:false, voice_id:'shubh', num_speakers:1, job_name:'bareeki'});
+    const {job_id:job, upload_url:upload} = made?.data || {};
+    if (!JOB_ID.test(job || '') || !String(upload).startsWith('https://')) throw new Problem('No valid dubbing job returned.', 502);
+    // The upload address is signed. The key is never sent to it.
+    let sent;
+    try {
+      sent = await send(upload, {method:'PUT', headers:{'Content-Type':file.type, 'x-ms-blob-type':'BlockBlob'}, body:file, redirect:'error', signal:AbortSignal.timeout(65000)});
+    } catch {}
+    if (!sent?.ok) throw new Problem('The recording could not be uploaded for dubbing. Try again.', 502);
+    await api('/dubbing/jobs/' + job + '/start', {});
+    return {job};
+  }
+  // One look at a dubbing job. The page asks again until the audio is ready.
+  async function dubbed(data) {
+    if (!JOB_ID.test(data?.job || '')) throw new Problem('Choose a dubbing job.');
+    const state = (await api('/dubbing/jobs/' + data.job + '/live-status'))?.data?.status;
+    if (['failed','partial_failure','deleted'].includes(state)) throw new Problem('The recording could not be dubbed. Try again.', 502);
+    if (state !== 'completed') return {done:false};
+    const made = (await api('/dubbing/jobs/' + data.job + '/export-status'))?.data?.exports || [];
+    const url = made.find(e => e.status === 'completed' && e.download_url)?.download_url;
+    // The audio is listed a few seconds after the job completes.
+    if (!url) return {done:false};
+    let file;
+    try { file = url.startsWith('https://') && await send(url, {redirect:'error', signal:AbortSignal.timeout(65000)}); } catch {}
+    if (!file?.ok) throw new Problem('The dubbed audio could not be downloaded. Try again.', 502);
+    return {done:true, audio:Buffer.from(await file.arrayBuffer()).toString('base64')};
+  }
+  return {check, document, transcribe, speak, translate, explain, dub, dubbed};
 }

@@ -139,6 +139,7 @@ dialog label{display:block}
 dialog select,dialog input[type=file]{max-width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;margin:8px 0;display:block}
 dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 .recording{color:#bc391b;background:#ffede7}
+.dubBox{margin:8px 0 4px}.dubBox div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.dubBox select{padding:4px 6px;border-radius:8px}.dubBox audio{width:100%;margin-top:6px}
 @media (max-width:1050px){
  .wrap{width:93%}.workspace{gap:21px}.inputs{padding:19px}.filters button{padding:6px 9px;font-size:12px;gap:5px}.illustration{right:2%}.hero{min-height:152px}.evidence{margin:0 17px 18px}.result summary{padding:16px 17px}#terms{height:165px}
 }
