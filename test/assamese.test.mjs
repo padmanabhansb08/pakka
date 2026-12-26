@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { speechLanguage, claimLanguage, voicedLanguages, reviewQuestion, sameLanguage, writtenRequest } from '../public/core.mjs';
+import { speechLanguage, claimLanguage, languageOf, voicedLanguages, agentQuestion, writtenRequest } from '../public/core.mjs';
 import { read } from '../amounts.mjs';
-import { sarvam, questionProblem } from '../sarvam.mjs';
+import { sarvam } from '../sarvam.mjs';
 
 const claim = 'ইয়াত কোনো প্ৰক্ৰিয়াকৰণ মাচুল নাই';
 
@@ -11,18 +11,14 @@ test('Assamese is told apart from Bengali and answered in Assamese', () => {
   assert.equal(speechLanguage(['কোনো মাচুল নালাগে']), 'as-IN');
   assert.equal(speechLanguage(['কোনো প্রসেসিং ফি নেই']), 'bn-IN');
   assert.equal(speechLanguage(['টাকা ফেরত পাবেন, কোনো চার্জ নাই']), 'bn-IN');
-  assert.ok(sameLanguage(reviewQuestion(claim), claim));
+  assert.equal(speechLanguage([agentQuestion({ claim, verdict:'review' }, 'as-IN')]), 'as-IN');
   assert.match(writtenRequest([{ claim, verdict:'missing' }], ''), /^নমস্কাৰ/);
 });
 test('a short Assamese promise follows the rest of its pitch', () => {
   const short = 'ইএমআই ₹8,885';
   assert.equal(claimLanguage(short, claim + '। ' + short), 'as-IN');
   assert.equal(claimLanguage(short), 'bn-IN');
-  assert.match(reviewQuestion(short, claim + '। ' + short), /প্ৰতিশ্ৰুতি/);
-});
-test('a question with a word broken at a virama is not used', () => {
-  assert.equal(questionProblem('ইয়াত কোনো প্ৰক্-ৰিয়াকৰণ মাচুল আছে নেকি?', claim), 'garbled');
-  assert.equal(questionProblem('ইয়াত কোনো প্ৰক্ৰিয়াকৰণ মাচুল আছে নেকি?', claim), '');
+  assert.equal(languageOf(short, claim + '। ' + short), 'as-IN');
 });
 test('a short Assamese promise with an Assamese word needs no help from the rest', () => {
   for (const short of ['ইএমআই হৈছে ₹8,885', 'কোনো মাচুল নাই', 'মাহে কিমান দিম', 'এক টকাও নিদিলে লাগিব'])

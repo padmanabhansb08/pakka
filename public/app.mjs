@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords, voicedLanguages, claimLanguage } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenReport, agentQuestion, languageOf, voicedLanguages, claimLanguage } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
@@ -68,10 +68,25 @@ function notify(message='') {
 }
 function busy(flag, text='') {
   loading=flag;
-  for (const id of ['example','reset','mode','pitch','terms','record','upload','check','speak','print','retryButton'])
+  for (const id of ['example','reset','own','mode','pitch','terms','record','upload','check','speak','print','retryButton'])
     $(id).disabled = flag || (['speak','print'].includes(id) && !report.length);
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
+}
+const UNREACHABLE='Could not reach the server, so check your connection and try again; nothing you typed was lost.';
+const status=async()=>(await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(4000)})).json();
+// A free host sleeps when nobody visits. Asking how it is costs nothing, so it is woken before
+// anything is sent, and a request that uses credits is never sent twice.
+async function awake() {
+  try {
+    for(let tries=0;tries<12;tries++) {
+      try {return await status();} catch {}
+      if(!navigator.onLine) break;
+      $('waking').hidden=false;
+      await new Promise(next=>setTimeout(next,3000));
+    }
+    throw Error(UNREACHABLE);
+  } finally {$('waking').hidden=true;}
 }
 async function api(id,data,language='',seconds=0) {
   if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
@@ -82,18 +97,20 @@ async function api(id,data,language='',seconds=0) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
   }
+  await awake();
   let r, body;
-  try {
-    r=await fetch('/api/'+id,{method:'POST',headers,body:data});
-    body=await r.json();
-  } catch {throw Error('Could not reach the server. Check your connection and try again. Nothing you typed was lost.');}
+  try {r=await fetch('/api/'+id,{method:'POST',headers,body:data});}
+  catch {throw Error(UNREACHABLE);}
+  // A host's own error page, sent while it restarts, is not JSON.
+  try {body=await r.json();}
+  catch {throw Error(r.status>=500?'The server was restarting, so wait half a minute and try again; nothing you typed was lost.':UNREACHABLE);}
   if(!r.ok) throw Error(body.error || 'Unable to complete your request. Try again.');
   return body;
 }
 function about() {
   modal('How it works',
     'Choose a sample or paste a sales pitch and the relevant written terms. Put each clause on its own line.',
-    'Open a promise to see the exact text and a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
+    'Open a promise to see the exact text and, unless the terms support it, a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
     'Demo mode recognises a few sample phrases. Custom documents get possible line matches for you to review. With a server key, Sarvam mode can analyse your own text, voice clips and scans.',
     'Check amounts and conditions against the original. The report may miss promises or misunderstand a clause. This is a reading aid, not financial advice.',
     button('Analysis settings','black',modeDialog));
@@ -186,6 +203,22 @@ function explanation(item) {
   box.append(ask,note);
   return box;
 }
+// What the models did for one card, kept closed. A warning is announced on the closed line.
+function checkedHow(item) {
+  const notes=[];
+  const note=text=>notes.push(node('p','detailNote',text));
+  if (Number.isFinite(item.probability))
+    note('Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.');
+  if (item.photoChecked) note('Clef found this line’s amounts in your photo.');
+  if (item.photoUnchecked) note('The amount in this line was not checked against your photo. Compare the two yourself.');
+  if (item.verdict==='review' && live) note(item.reason || 'The evidence or model result could not be confirmed. Review the original wording.');
+  if (!notes.length) return null;
+  const warned=item.photoUnchecked || item.verdict==='review';
+  const how=node('details',warned?'how warned':'how'), title=node('summary');
+  title.append(node('span','',warned?'How this was checked · read the warning':'How this was checked'),icon('down'));
+  how.append(title,...notes);
+  return how;
+}
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
   details.open=open;
@@ -207,24 +240,20 @@ function renderItem(item,open) {
     else quote.textContent=item.quote;
     block.append(title,quote);
     evidence.append(block);
-    const reading=translation(item);
-    if(reading) evidence.append(reading);
-    const plain=explanation(item);
-    if(plain) evidence.append(plain);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
-  if (Number.isFinite(item.probability))
-    evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
-  if (item.photoChecked)
-    evidence.append(node('p','detailNote','Clef found this line’s amounts in your photo.'));
-  if (item.photoUnchecked)
-    evidence.append(node('p','detailNote','The amount in this line was not checked against your photo. Compare the two yourself.'));
-  if (item.verdict==='review' && live)
-    evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
-  const ask=node('div','ask');
-  const line=node('span');
-  line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
-  ask.append(icon('chat'),line);
-  evidence.append(ask);
+  const question=agentQuestion(item,languageOf(item.claim,$('pitch').value),$('terms').value);
+  if(question) {
+    const ask=node('div','ask'), line=node('span'), words=node('span','question',question);
+    words.translate=false;
+    line.append(node('strong','','Ask the agent'),words);
+    ask.append(icon('chat'),line);
+    evidence.append(ask);
+  }
+  const actions=node('div','cardActions');
+  if(item.quote) for(const box of [translation(item),explanation(item)]) if(box) actions.append(box);
+  if(actions.children.length) evidence.append(actions);
+  const how=checkedHow(item);
+  if(how) evidence.append(how);
   details.append(summary,evidence);
   return details;
 }
@@ -241,6 +270,8 @@ function render() {
     cards.append(empty);
     return;
   }
+  // Three cards need no filter on a small screen.
+  bar.classList.toggle('few',report.length<=3);
   for (const [id,label] of Object.entries({all:'All',...labels})) {
     const count=report.filter(item=>id==='all'||item.verdict===id).length;
     if(!count) continue;
@@ -250,7 +281,9 @@ function render() {
     chip.setAttribute('aria-pressed',String(filter===id));
     bar.append(chip);
   }
-  report.filter(item=>filter==='all'||item.verdict===filter).forEach((x,i)=>cards.append(renderItem(x,i===0)));
+  // A contradicted promise is listed first. The others keep the order they were said in.
+  report.filter(item=>filter==='all'||item.verdict===filter).sort((x,y)=>(y.verdict==='contradicted')-(x.verdict==='contradicted'))
+    .forEach((x,i)=>cards.append(renderItem(x,i===0)));
   if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
@@ -288,21 +321,43 @@ $('askButton').onclick=async ()=>{
   finally {if (mine===asked) $('askButton').disabled=false;}
 };
 $('question').onkeydown=e=>{if(e.key==='Enter') $('askButton').click();};
+// On a phone the answer comes first: once there is a report, it moves above the inputs. The
+// page itself is reordered, so reading and keyboard order match what is seen.
+const narrow=matchMedia('(max-width:840px)');
+function arrange() {
+  const right=document.querySelector('.right'), left=document.querySelector('.left');
+  const first=narrow.matches && report.length>0;
+  if(first===(right.nextElementSibling===left)) return;
+  left[first?'before':'after'](right);
+}
+// Whatever the visitor is using in the inputs stays where it is on screen while the report
+// above it changes. Returns the step that puts it back.
+function holdStill() {
+  const at=document.activeElement;
+  if(!narrow.matches || !document.querySelector('.left').contains(at)) return ()=>{};
+  const was=at.getBoundingClientRect().top;
+  return ()=>scrollBy(0,at.getBoundingClientRect().top-was);
+}
+narrow.addEventListener('change',arrange);
 function show(items,note='',saved=false) {
+  const putBack=holdStill();
   resetAsk(live && items.length);
   stopAudio();
   $('savedNote').hidden=!saved;
+  $('own').hidden=!items.length;
   report=items;
   ran=note;
   filter='all';
   render();
   const request=writtenRequest(items,$('terms').value);
   renderCost(true);
+  arrange();
   $('writing').hidden=!request;
   $('practise').hidden=!live || !canCall || !request;
   $('message').value=request;
   linkMessage();
   busy(false);
+  putBack();
 }
 // The real cost, worked out by code from the written terms. Nothing here comes from a model.
 const voices={en:'en-IN',hi:'hi-IN',ta:'ta-IN'};
@@ -321,15 +376,18 @@ function renderCost(fill) {
       button('Open calculator','mini',()=>{$('calculator').open=true;$('calculator').scrollIntoView({block:'center'});}));
     return;
   }
-  const {story}=got,figures=node('div','figures');
-  for(const [label,value] of [['You receive',rupees.format(story.received)],['You repay',rupees.format(story.total)],['Real rate a year',(story.effective*100).toFixed(2)+'%']]) {
-    const f=node('span','',label);
-    f.append(node('strong','',value));
-    figures.append(f);
-  }
+  const {story}=got;
+  const figure=(label,value)=>{const f=node('span','',label);f.append(node('strong','',value));return f;};
+  // The yearly rate is the answer, so it is the largest thing on the card. The "flat" rate
+  // beside it is how the same loan can be made to sound cheap.
+  const rates=node('div','rates');
+  rates.append(figure('Real rate a year',(story.effective*100).toFixed(2)+'%'));
+  if(story.numbers[1]>0 && story.flat>0) rates.append(figure('An agent could quote',(story.flat*100).toFixed(2)+'% flat'));
+  const figures=node('div','figures');
+  figures.append(figure('You receive',rupees.format(story.received)),figure('You repay',rupees.format(story.total)));
   const text=node('p','',story.summary);
   text.translate=false;
-  box.append(figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
+  box.append(rates,figures,text,node('small','','Worked out by code from '+(story.lines.length>1?'lines ':'line ')+story.lines.join(', ')+'. Check them against the original.'));
   if(fill && !typedCost().length) numbers(story.numbers);
 }
 const lang=startLanguage($('lang'),()=>{renderCost(false);if(report.length)render();});
@@ -429,7 +487,8 @@ function switchExample(id) {
   } else loadExample(id);
 }
 $('example').onchange=e=>switchExample(e.target.value);
-$('reset').onclick=()=>switchExample('custom');
+// On a phone the inputs are far below a report.
+$('reset').onclick=$('own').onclick=()=>switchExample('custom');
 $('check').onclick=async ()=>{
   const pitch=$('pitch').value,terms=$('terms').value;
   if (!pitch.trim()||!terms.trim()) {
@@ -441,7 +500,6 @@ $('check').onclick=async ()=>{
     notify(problem);
     return $(pitch.length>limits.pitch?'pitch':'terms').focus();
   }
-  show([]);
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
@@ -502,8 +560,9 @@ $('upload').onclick=()=>{
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       sent=!txt;
       const text=txt?await file.text():(await api('document',file,language.value)).text;
-      if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
-      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
+      if (!text.trim()) throw Error('No text could be read, so take a sharper photo or paste the text.');
+      if (text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file).catch(()=>{throw Error('The photo could not be read, so upload it again.');}):'';
       $('terms').value=text;
       $('terms').oninput();
       termsPhoto=photo;
@@ -609,7 +668,9 @@ async function startRecording() {
     recorder.onstop=()=>{
       const seconds=(performance.now()-started)/1000;
       finish();
-      transcribe(new Blob(pieces,{type}),seconds);
+      const blob=new Blob(pieces,{type});
+      if(!blob.size) {busy(false);return notify('Nothing was recorded, so record again closer to the microphone, or type the pitch.');}
+      transcribe(blob,seconds);
     };
     const transcribe=async (blob,seconds)=>{
       offerRetry();
@@ -637,7 +698,7 @@ async function startRecording() {
     counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
     timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},180000);
   } catch {
-    finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
+    finish();busy(false);notify('Allow the microphone in your browser settings, or type the pitch instead.');
   }
 }
 // The agent plays the salesperson. The customer practises asking for each point in writing.
@@ -682,7 +743,7 @@ $('practise').onclick=()=>{
       timer=setTimeout(end,180000);
     } catch(e) {
       drop();
-      if(mine===callNumber) finished(['NotAllowedError','NotFoundError'].includes(e.name)?'Could not start the microphone. Check permissions or type the sales pitch.':e.message);
+      if(mine===callNumber) finished(['NotAllowedError','NotFoundError'].includes(e.name)?'Allow the microphone in your browser settings, then start the call again.':e.message);
     }
   });
   modal('Practise this call',status,talk,go);
@@ -699,9 +760,9 @@ $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
   if (!voicedLanguages.includes(language)) return notify('Listen is not available for Assamese yet. Read the report below.');
-  const spoken=spokenWords[language] || spokenWords['en-IN'];
   const cost=loanStory($('terms').value,language).story;
-  const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
+  const story=cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'';
+  const text=story+spokenReport(report,language,$('terms').value,2500-story.length);
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
   notify();
   const fail=()=>{stopAudio();notify('Audio playback is unavailable. You can still expand each promise to read it.');};
@@ -735,7 +796,7 @@ window.addEventListener('beforeprint',()=>{
   if(printState) return;
   printState={filter,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
   filter='all';render();
-  document.querySelectorAll('.result').forEach(e=>e.open=true);
+  document.querySelectorAll('.result, .result details').forEach(e=>e.open=true);
 });
 window.addEventListener('afterprint',()=>{
   if(!printState)return;
@@ -755,5 +816,9 @@ window.addEventListener('pagehide',()=>{
 window.speechSynthesis?.getVoices();
 if(bundled) loadExample('loan');
 // The hosted site starts with Sarvam on. Nothing is sent until the visitor selects a button.
-else fetch('/api/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(info=>{configured=info.configured===true;canCall=info.canCall===true;if(configured && info.startLive===true) setLive(true);})
-  .catch(()=>{}).finally(()=>loadExample('loan'));
+else {
+  const use=info=>{configured=info.configured===true;canCall=info.canCall===true;if(configured && info.startLive===true) setLive(true);};
+  status().then(info=>{use(info);loadExample('loan');})
+    .catch(()=>{loadExample('loan');return awake().then(info=>{use(info);if(!dirty) loadExample('loan');});})
+    .catch(()=>{});
+}

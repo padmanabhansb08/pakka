@@ -32,6 +32,6 @@ test('sentences with values are translated, and keep the values', () => {
   const kept = translate('The written terms changed. Still using the loan amount, upfront fee and monthly EMI you entered. Check against the new terms.', 'hi');
   assert.match(kept, /लोन राशि, शुरुआती फीस और मासिक EMI/);
   for (const text of [lengthProblem('a'.repeat(5001), 'b'), lengthProblem('a', 'b'.repeat(18002)),
-    'Sarvam returned 503 on completions. Nothing you entered was lost. Try again in a minute.']) translated(text);
+    'Sarvam returned 503 on completions, so try again in a minute; nothing you typed was lost.']) translated(text);
   for (const values of [[1000, 1000, 10, 2], [1000, 0, 1, 2], [1, 0, 1e9, 2]]) assert.throws(() => loanCost(...values), error => (translated(error.message), true));
 });

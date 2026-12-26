@@ -31,8 +31,20 @@ const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|hal
 // The RBI key facts format puts the unit in the label: "EPI (₹) | 8,885".
 const labelUnit = /\((?:in\s+)?(?:₹|rs\.?|inr|rupees)\)/u;
 
-// "2.1 A fee of ₹2,000": the clause number is not an amount.
-const body = text => plain(text).replace(/^\s*(?:\(?\d{1,2}(?:\.\d{1,2})*[.)]?|[•*–-])\s+(?=\p{L})/u, '');
+// "2.1 A fee of ₹2,000": the clause number is not an amount. "6 EMIs of ₹10,000" starts with a count.
+const body = text => plain(text).replace(/^\s*(?:\(?\d{1,2}(?:\.\d{1,2})*[.)]?|[•*–-])\s+(?=\p{L})(?!(?:(?:equal|equated|monthly)\s+)*(?:e[mp]is?(?![a-z])|instal|months?|मासिक|महीन|किस्त|किश्त|மாத|தவணை))/u, '');
+
+// Tax on the fee, on its own line, is not a second fee.
+const gstLine = /^\s*(?:gst|tax|जीएसटी|ஜிஎஸ்டி)(?![a-z])|(?:शुल्क|फीस|फ़ीस)\s*पर\s*(?:gst|जीएसटी)|கட்டணத்தின்\s*மீதான\s*(?:gst|ஜிஎஸ்டி)/u;
+// Interest for the days before the first instalment is a charge, not the instalment.
+const preEmi = /(?<![a-z])pre[\s-]?e[mp]i|broken[\s-]period/u;
+// The calculator takes one deduction, the fee, and payments at each month's end. Money held
+// back in any other way would make its answer too low, so no answer is given.
+const advance = /advance\s+(?:e[mp]is?|instal?lments?)(?![a-z])|(?:e[mp]is?|instal?lments?)(?:\s+of\s+(?:₹|rs\.?|inr)\s*[\d,.]+)?\s+(?:(?:is|are|will\s+be|shall\s+be)\s+)?(?:collected|deducted|payable|paid|taken|recovered|adjusted)\s+(?:in\s+advance|upfront|at\s+(?:the\s+time\s+of\s+)?disbursal|from\s+the\s+(?:disburs\p{L}*|loan\s+amount))|(?:अग्रिम)\s*(?:किस्त|किश्त|ईएमआई)|(?:किस्त|किश्त|ईएमआई)[^।]*?अग्रिम|முன்பண(?:த்)?\s*தவணை|தவணை[^.]*?முன்பணமாக/u;
+const oldLoan = /(?:adjust\p{L}*|set[\s-]?off|deduct\p{L}*|used|utili[sz]ed|appropriated)[^.;]*?(?:against|towards|to\s+(?:close|clear|repay|settle))\s+(?:(?:your|the|an?)\s+)?(?:existing|previous|old|earlier)\s+(?:\p{L}+\s+)?loan|(?:close|clear|settle|foreclose)s?\s+(?:your|the)\s+(?:existing|previous|old|earlier)\s+(?:\p{L}+\s+)?loan|पुराने?\s*(?:लोन|ऋण|कर्ज)[^।]*?(?:समायोजित|काट|चुका)|பழைய\s*கடன[^.]*?(?:பிடித்தம்|ஈடு|சரிசெய்|அடைக்)/u;
+// What the borrower is said to get in hand. "Net" and "you receive" mean after deductions.
+const handed = /(?<![a-z])(?:net\s+(?:loan\s+)?(?:amount\s+)?(?:disburs\p{L}*|credit\p{L}*|payable\s+to\s+(?:you|the\s+borrower))|amount\s+in\s+hand|you\s+(?:will\s+)?(?:receive|get)\s+(?:only\s+)?(?=(?:₹|rs\.?|inr)))|हाथ\s*में|கையில்/u;
+const disbursed = /(?:amount\s+disbursed|disbursed\s+amount|disbursement\s+amount)|वितरित\s*राशि|வழங்கப்பட்ட\s*தொகை/u;
 
 // Only these may stand between a label and its own amount, as in "EMI of ₹8,885".
 const joins = /^\s*(?:\([^()\d]*\)\s*)?(?:(?:amount|of|is|at|be|will|है|की|का)(?![\p{L}\p{M}])\s*|[:|=–—-]\s*)*$/u;
@@ -80,14 +92,16 @@ function candidates(name, text, row) {
 // Returns { found, missing, unclear, notes }. "found" is complete only if the other lists are empty.
 export function loanFacts(terms) {
   const found = {}, missing = [], unclear = [], notes = [];
-  const rows = linesOf(terms).map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean))
+  const all = linesOf(terms);
+  const rows = all.map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean))
     .map(row => {
       const clean = row.clean.replace(takenFrom, ' ').replace(loanOf, 'loan amount of');
       return { ...row, clean, own:placed(clean) };
     });
   for (const name of Object.keys(fields)) {
     const other = Object.keys(fields).filter(x => x !== name && x !== 'months');
-    const hits = rows.filter(row => fields[name].test(row.clean)).flatMap(row => {
+    const hits = rows.filter(row => fields[name].test(row.clean) && !(name === 'fee' && gstLine.test(row.clean)) &&
+      !((name === 'payment' || name === 'months') && preEmi.test(row.clean))).flatMap(row => {
       // One row may state two figures, as in "Loan amount ₹1,00,000, processing fee ₹2,000".
       const parts = row.clean.split(/[;।]|,\s+|\.\s+/u);
       const own = parts.filter(p => fields[name].test(p));
@@ -111,8 +125,22 @@ export function loanFacts(terms) {
     if (found.principal) found.fee = { ...found.fee, value:Math.round(found.principal.value * found.fee.percent) / 100 };
     else { delete found.fee; missing.push('fee'); }
   }
-  if (found.fee?.gst) notes.push('gst');
-  const extra = rows.filter(row => otherCharge.test(row.clean) && read(row.clean).amounts.some(a => a.unit === '₹' && a.value > 0));
+  const rupeesOn = row => read(row.clean).amounts.filter(a => a.unit === '₹' && a.value > 0);
+  if (found.fee?.gst || rows.some(row => gstLine.test(row.clean) && rupeesOn(row).length && !/inclu|सहित|உட்பட/u.test(row.clean))) notes.push('gst');
+  // Every line is read for these, including ones set aside above as not part of repayment.
+  const doubt = (name, lines) => { if (lines.length && !unclear.some(u => u.name === name)) unclear.push({ name, lines:lines.map(row => row.line) }); };
+  const lowered = all.map(row => ({ ...row, clean:body(row.text) }));
+  doubt('payment', lowered.filter(row => advance.test(row.clean)));
+  doubt('principal', lowered.filter(row => oldLoan.test(row.clean)));
+  if (found.principal && found.fee) {
+    const { value:loan } = found.principal, { value:fee } = found.fee;
+    const near = wanted => a => Math.abs(a.value - wanted) <= 1;
+    doubt('principal', lowered.filter(row => {
+      const after = handed.test(row.clean), stated = after || disbursed.test(row.clean) ? rupeesOn(row) : [];
+      return stated.length && !stated.some(a => near(loan - fee)(a) || notes.includes('gst') && near(loan - fee * 1.18)(a) || !after && near(loan)(a));
+    }));
+  }
+  const extra = rows.filter(row => (otherCharge.test(row.clean) || preEmi.test(row.clean)) && rupeesOn(row).length);
   if (extra.length) notes.push('other');
   if (rows.some(row => /floating|variable|repo rate|फ्लोटिंग|step.?up/u.test(row.clean))) notes.push('floating');
   return { found, missing, unclear, notes, extra:extra.map(({ line, text }) => ({ line, quote:text.trim() })) };

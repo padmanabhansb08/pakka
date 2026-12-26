@@ -120,11 +120,6 @@ test('a dropped condition brings back the whole sentence, while joined promises 
   assert.deepEqual(await run('EMI is 9. EMI is 900.',['EMI is 9']),['EMI is 9','EMI is 900']);
   assert.deepEqual(await run('There is no fee and insurance is free.',['There is no fee','insurance is free']),['There is no fee','insurance is free']);
 });
-test('a follow-up question cannot introduce a different amount',async()=>{
-  const {client}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'Interest is 3.5%',question:'Is the interest 3.0%?'},{claim:'EMI is 900',question:'Is the EMI 900?'}]})}}]}:
-    {answers:{v0:ok,l0_0:line('L1'),v1:ok,l1_0:line('L1')}});
-  assert.deepEqual((await client.check({pitch:'Interest is 3.5%. EMI is 900.',terms:row.text})).map(r=>r.question),['Which clause covers this promise and its conditions?','Is the EMI 900?']);
-});
 test('too many statements and service failure never trigger offline answers',async()=>{
   const {client}=fake(()=>({choices:[{message:{content:'not JSON'}}]}));
   await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:101},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);

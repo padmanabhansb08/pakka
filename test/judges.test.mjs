@@ -39,7 +39,7 @@ test('a photo goes to Clef, which must see the cited amount in it', async () => 
   assert.match(match.asked[0].questions.a0.instructions, /₹2,000/);
   const wrong = await seen(.05).check({ photo });
   assert.deepEqual([wrong.verdict, wrong.reason, wrong.line], ['review', REASONS.photo, 1]);
-  assert.notEqual(wrong.question, 'Is there a fee?');
+  assert.ok(!('question' in wrong));
 });
 test('a supported line is checked against the photo too', async () => {
   const seen = noul => service({ prism:'supported', clef:() => reply({ answers:{ a0:{ noul } } }) });
@@ -48,7 +48,7 @@ test('a supported line is checked against the photo too', async () => {
   const misread = seen(.05), item = await misread.check({ photo });
   assert.deepEqual([item.verdict, item.reason, item.line], ['review', REASONS.photo, 1]);
   assert.match(item.reason, /may have been misread/);
-  assert.notEqual(item.question, 'Is there a fee?');
+  assert.ok(!('question' in item));
   assert.equal(misread.asked.length, 1);
 });
 test('when Clef does not answer, the verdict stays and is marked unchecked', async () => {
