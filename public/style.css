@@ -40,7 +40,7 @@ h2{font-size:23px;letter-spacing:-.75px;line-height:1.2;font-weight:700}
 .picker{position:relative;font-weight:500;font-size:13px}
 .picker b{position:absolute;pointer-events:none;left:11px}
 .picker b:last-child{right:9px;left:auto}
-.picker select{appearance:none;width:148px;border:1px solid #dfdfd7;border-radius:9px;background:#fafaf7;padding:8px 25px 8px 33px;font-weight:600}
+.picker select{appearance:none;min-width:148px;max-width:200px;border:1px solid #dfdfd7;border-radius:9px;background:#fafaf7;padding:8px 25px 8px 33px;font-weight:600}
 .fieldHead{margin:20px 0 9px;min-height:29px}
 .fieldHead label{font-size:15px;letter-spacing:-.17px;font-weight:650}
 .fieldHead label b{color:var(--accent)}
@@ -142,6 +142,7 @@ dialog select,dialog input[type=file]{max-width:100%;padding:8px;border:1px soli
 dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 .talk{max-height:240px;overflow:auto}.talk p{margin:8px 0;padding:9px 12px;border-radius:10px;background:var(--bg);font-size:14.5px;overflow-wrap:anywhere}.talk p.user{background:#fdebe6}.talk strong{display:block;font-size:12px;color:var(--sub)}.talk:empty{display:none}
 .recording{color:#bc391b;background:#ffede7}
+#retry{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#retry[hidden]{display:none}
 .dubBox{margin:8px 0 4px}.dubBox div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.dubBox select{padding:4px 6px;border-radius:8px}.dubBox audio{width:100%;margin-top:6px}
 @media (max-width:1050px){
  .wrap{width:93%}.workspace{gap:21px}.inputs{padding:19px}.filters button{padding:6px 9px;font-size:12px;gap:5px}.illustration{right:2%}.hero{min-height:152px}.evidence{margin:0 17px 18px}.result summary{padding:16px 17px}#terms{height:165px}
@@ -152,6 +153,7 @@ dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 @media (max-width:570px){
  nav{height:63px}.brand{font-size:24px;letter-spacing:-1.2px}.brand svg{width:29px;height:29px;margin-right:5px}nav .actions{gap:6px}.mode{font-size:11.5px;padding:7px 8px;gap:5px}.mode b{display:none}.black{padding:9px 10px;font-size:12px;gap:4px}.help{padding:4px}.black b svg{width:15px;height:15px}.hero{padding:23px 0;min-height:0}.illustration{display:none}h1{font-size:clamp(29px,8.7vw,41px)}h1 svg{height:9px;bottom:-3px}.hero p{font-size:15px;margin-top:10px}.inputs{padding:17px 15px 14px;border-radius:15px}h2{font-size:20px}.fieldHead{margin-top:16px}.fieldHead label{font-size:14px}textarea{font-size:16px;line-height:1.45;padding:10px 11px}#terms{height:164px}#pitch{height:96px}.check{margin-top:16px;font-size:15px;height:46px}.claim{font-size:17px}.filters button{font-size:12px}.reportHead{margin-top:0}.filters{gap:6px}.privacy{font-size:12px}.result summary{padding:15px}.evidence{margin:0 15px 16px}#costTeaser{display:none}#calculator summary{padding:17px 15px;font-size:15px}.calcBody{padding:0 15px 18px}footer{flex-direction:column;align-items:start;gap:7px;font-size:12px}output strong{font-size:16px;overflow-wrap:anywhere}.picker select{font-size:12px;width:140px}#fields,output{font-size:13px}
 }
+@media (max-width:570px){html:lang(ta-IN) h1{font-size:min(33px,8.2vw)}}
 @media(max-width:380px){.help{display:none}.brand{font-size:22px}.wrap{width:94%}.black b{display:none}.mini{padding:6px 8px}}
 @media (max-width:570px){.lang{font-size:12px;padding:6px 5px}.loanCost{padding:16px 15px}.loanCost .figures{gap:8px;font-size:12px}.loanCost .figures strong{font-size:18px}#reset{display:none}}
 @media print{

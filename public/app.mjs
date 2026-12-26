@@ -68,7 +68,7 @@ function notify(message='') {
 }
 function busy(flag, text='') {
   loading=flag;
-  for (const id of ['example','reset','mode','pitch','terms','record','upload','check','speak','print'])
+  for (const id of ['example','reset','mode','pitch','terms','record','upload','check','speak','print','retryButton'])
     $(id).disabled = flag || (['speak','print'].includes(id) && !report.length);
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
@@ -82,9 +82,12 @@ async function api(id,data,language='',seconds=0) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
   }
-  const r=await fetch('/api/'+id,{method:'POST',headers,body:data});
-  const body=await r.json();
-  if(!r.ok) throw Error(body.error || 'Unable to complete your request.');
+  let r, body;
+  try {
+    r=await fetch('/api/'+id,{method:'POST',headers,body:data});
+    body=await r.json();
+  } catch {throw Error('Could not reach the server. Check your connection and try again. Nothing you typed was lost.');}
+  if(!r.ok) throw Error(body.error || 'Unable to complete your request. Try again.');
   return body;
 }
 function about() {
@@ -118,6 +121,16 @@ function modeDialog() {
 }
 $('mode').onclick=modeDialog;
 $('help').onclick=about;
+// A recording or a file whose request failed stays here, so it can be sent again without redoing it.
+// Typing into the box it would fill drops it, so that typed text is never overwritten.
+let retryInto='';
+function offerRetry(into='',note='',label='',again=null) {
+  retryInto=into;
+  $('retry').hidden=!again;
+  $('retry').querySelector('span').textContent=note;
+  $('retryButton').textContent=label;
+  $('retryButton').onclick=again;
+}
 // The cited line in the customer's language, on request. A Hindi pitch is often checked against
 // an English document that the customer cannot read.
 function translation(item) {
@@ -362,7 +375,7 @@ function showUnchecked() {
   $('costNote').hidden=!kept.length;
   $('costNote').firstElementChild.textContent=kept.length?'The written terms changed. Still using the '+kept.join(', ').replace(/, ([^,]*)$/,' and $1')+' you entered. Check against the new terms.':'';
 }
-$('pitch').oninput=updateInputs;
+$('pitch').oninput=()=>{if(retryInto==='pitch') offerRetry();updateInputs();};
 // The photo the written terms were read from. Edits to the text keep it, so that a corrected
 // amount is still compared with the original.
 let termsPhoto='';
@@ -381,6 +394,7 @@ async function photoCopy(file) {
   return canvas.toDataURL('image/jpeg',.85);
 }
 $('terms').oninput=()=>{
+  if (retryInto==='terms') offerRetry();
   if (!$('terms').value.trim()) termsPhoto='';
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
@@ -393,6 +407,7 @@ function loadExample(id) {
   $('terms').value=sample?.terms||'';
   termsPhoto='';
   keepRecording(null);
+  offerRetry();
   dirty=false;
   notify();
   checkLength();
@@ -476,16 +491,16 @@ $('upload').onclick=()=>{
     language.add(new Option(name,id));
   const label=node('label','','Document language');
   label.append(language);
-  const action=button('Load written terms','black',async ()=>{
-    const file=input.files[0];
-    if(!file) return;
-    dialog.close();
+  const load=async file=>{
+    offerRetry();
     stopAudio();
     busy(true,'Reading document…');
+    let sent=false;
     try {
       const txt=/\.txt$/i.test(file.name);
       if (!file.size || file.size>(txt?80000:8*1024*1024)) throw Error('Choose a non-empty file up to 8 MB, or a text file up to 18,000 characters.');
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
+      sent=!txt;
       const text=txt?await file.text():(await api('document',file,language.value)).text;
       if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
       const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
@@ -493,8 +508,17 @@ $('upload').onclick=()=>{
       $('terms').oninput();
       termsPhoto=photo;
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
-    } catch(e) {notify(e.message);}
+    } catch(e) {
+      notify(e.message);
+      if(sent) offerRetry('terms','Your file is still selected.','Try the file again',()=>load(file));
+    }
     finally {busy(false);}
+  };
+  const action=button('Load written terms','black',()=>{
+    const file=input.files[0];
+    if(!file) return;
+    dialog.close();
+    load(file);
   });
   action.disabled=true;
   input.onchange=()=>action.disabled=!input.files.length;
@@ -535,10 +559,13 @@ $('dub').onclick=async ()=>{
   $('dubNote').textContent='Dubbing with Content Studio. This takes about a minute. Sarvam keeps dubbing jobs and their audio.';
   try {
     const made=await api('dub',job.blob,$('dubLang').value);
-    for (let i=0;i<40;i++) {
+    for (let i=0, missed=0;i<40;i++) {
       await new Promise(next=>setTimeout(next,5000));
       if (stale()) return;
-      const got=await api('dubbed',{job:made.job});
+      let got;
+      // One lost status check must not abandon a job that was already paid for.
+      try {got=await api('dubbed',{job:made.job});missed=0;}
+      catch(e) {if (++missed>2) throw e;continue;}
       if (stale()) return;
       if (got.done) {
         $('dubAudio').src='data:audio/wav;base64,'+got.audio;
@@ -553,6 +580,7 @@ $('dub').onclick=async ()=>{
 };
 async function startRecording() {
   dialog.close();
+  offerRetry();
   stopAudio();
   busy(true,'Waiting for microphone…');
   let stream, timer, counter, started;
@@ -578,19 +606,25 @@ async function startRecording() {
       recorder.onstop=null;
       finish();busy(false);notify('The recording failed. Try typing your pitch instead.');
     };
-    recorder.onstop=async ()=>{
+    recorder.onstop=()=>{
       const seconds=(performance.now()-started)/1000;
       finish();
+      transcribe(new Blob(pieces,{type}),seconds);
+    };
+    const transcribe=async (blob,seconds)=>{
+      offerRetry();
       busy(true,seconds>25?'Transcribing a long recording…':'Transcribing…');
       try {
-        const blob=new Blob(pieces,{type});
         const res=await api('transcribe',blob,'',seconds);
         $('pitch').value=res.text;
         updateInputs();
         // Dubbing is billed by the minute, so it is offered for recordings of up to a minute.
         keepRecording(seconds<=60?blob:null,res.text);
         notify('Review the transcript and correct any misheard amounts before checking.');
-      } catch(e) {notify(e.message);}
+      } catch(e) {
+        notify(e.message);
+        offerRetry('pitch','Your recording is kept on this page.','Try the recording again',()=>transcribe(blob,seconds));
+      }
       finally {busy(false);}
     };
     recorder.start();

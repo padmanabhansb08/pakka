@@ -24,12 +24,12 @@ export function caller({ voice = {}, key, send, Problem, now = Date.now }) {
       response = await send(RUNTIME + 'orgs/' + org + '/workspaces/' + workspace + '/apps/' + app + '/url?interaction_type=call',
         { headers:{ 'X-API-Key':voice.key || key }, redirect:'error', signal:AbortSignal.timeout(20000) });
       if (response.ok) session = await response.json();
-    } catch { throw new Problem('Could not reach Voice Agents.', 502); }
+    } catch { throw new Problem('Could not reach Voice Agents. Please try later.', 502); }
     if (!response.ok) throw new Problem('Voice Agents returned ' + response.status + '. Please try later.', 502);
     let url;
-    try { url = new URL(session.url); } catch { throw new Problem('Voice Agents gave no session.', 502); }
+    try { url = new URL(session.url); } catch { throw new Problem('Voice Agents gave no session. Please try later.', 502); }
     if (url.protocol !== 'wss:' || !(url.hostname === 'sarvam.ai' || url.hostname.endsWith('.sarvam.ai')))
-      throw new Problem('Voice Agents gave an unexpected address.', 502);
+      throw new Problem('Voice Agents gave an unexpected address. Please try later.', 502);
     for (const [name, value] of Object.entries({ user_identifier:'bareeki-' + randomUUID(), user_identifier_type:'custom',
       interaction_type:'call', input_sample_rate:16000, output_sample_rate:16000 })) url.searchParams.set(name, value);
     return { url:url.href };
