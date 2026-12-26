@@ -72,7 +72,8 @@ test('105B + Prism contract uses original evidence, blocks invented lines and re
     {choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?',quote:'fabricated'},{claim:'100% safe',question:'Safe?'},{claim:'Made up',question:'Really?'}]})}}]}:
     {answers:{v0:ok,l0_0:line('L2'),v1:ok,l1_0:line('L500')}});
   const r=await client.check({pitch:'No fee. 100% safe. First month free.',terms:'Pay monthly.\n'+row.text});
-  assert.deepEqual(requests.map(r=>r.path),['/v2/chat/completions','/v2/systemone']);
+  assert.deepEqual(requests.map(r=>r.path),['/v2/chat/completions','/v2/systemone','/v2/systemone']);
+  assert.equal(requests[2].data.model,'clef');
   assert.equal(requests[0].data.model,'sarvam-105b');
   assert.equal(requests[1].data.model,'sarvam-prism');
   assert.equal(requests[0].data.response_format.type,'json_schema');
@@ -93,8 +94,8 @@ test('a verdict without a matching or confident line is sent to review',async()=
 test('long documents are searched in groups, then the best line is chosen from their text',async()=>{
   const terms=Array.from({length:450},(_,i)=>'Clause '+(i+1)).join('\n');
   let round=0;
-  const {client,requests}=fake(path=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?'}]})}}]}:
-    round++?{answers:{f0:line('L450')}}:{answers:{v0:ok,l0_0:line('L7'),l0_1:line('none'),l0_2:line('L450')}});
+  const {client,requests}=fake((path,data)=>path.includes('chat')?{choices:[{message:{content:JSON.stringify({claims:[{claim:'No fee',question:'Any fee?'}]})}}]}:
+    data.model==='clef'?{answers:{v0:ok}}:round++?{answers:{f0:line('L450')}}:{answers:{v0:ok,l0_0:line('L7'),l0_1:line('none'),l0_2:line('L450')}});
   const [found]=await client.check({pitch:'No fee.',terms});
   assert.deepEqual([found.verdict,found.line,found.quote],['contradicted',450,'Clause 450']);
   assert.ok(Object.values(requests[1].data.questions).every(q=>Object.keys(q.criteria).length<=255));
@@ -127,7 +128,7 @@ test('a follow-up question cannot introduce a different amount',async()=>{
 });
 test('too many statements and service failure never trigger offline answers',async()=>{
   const {client}=fake(()=>({choices:[{message:{content:'not JSON'}}]}));
-  await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:31},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);
+  await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:101},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);
   await assert.rejects(sarvam('sample',async()=>new Response('secret',{status:403})).check(examples.loan),/rejected the key/);
 });
 test('the report voice follows the script of the promises',()=>{

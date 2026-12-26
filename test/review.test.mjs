@@ -26,8 +26,8 @@ function model(claims,{answer=verdict('supported'),lines=()=>pick('L1'),final}={
 test('01 long text is reported, never cut',async()=>{
   const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
   assert.doesNotMatch(html,/maxlength/i);
-  assert.equal(core.lengthProblem('a'.repeat(1600),'b'.repeat(18000)),'');
-  assert.match(core.lengthProblem('a'.repeat(1633),'b'),/33 characters over/);
+  assert.equal(core.lengthProblem('a'.repeat(5000),'b'.repeat(18000)),'');
+  assert.match(core.lengthProblem('a'.repeat(5033),'b'),/33 characters over/);
   assert.match(core.lengthProblem('a','b'.repeat(18027)),/27 characters over/);
 });
 test('02 a line break does not separate a promise from its condition',async()=>{

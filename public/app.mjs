@@ -71,10 +71,11 @@ function busy(flag, text='') {
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
 }
-async function api(id,data,language='') {
+async function api(id,data,language='',seconds=0) {
   if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
   const headers={'X-Pakka-Consent':'yes'};
   if (language) headers['X-Pakka-Language']=language;
+  if (seconds) headers['X-Pakka-Seconds']=String(seconds);
   if (!(data instanceof Blob)) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
@@ -110,7 +111,7 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text and Translate sends one quoted line. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate and Explain send one quoted line. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
@@ -197,8 +198,10 @@ function renderItem(item,open) {
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
+  if (item.confirmed)
+    evidence.append(node('p','detailNote','Clef, the second judge, agreed.'));
   if (item.verdict==='review' && live)
-    evidence.append(node('p','detailNote','The evidence or model result could not be confirmed. Review the original wording.'));
+    evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
   const ask=node('div','ask');
   const line=node('span');
   line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
@@ -233,8 +236,9 @@ function render() {
   if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
-function show(items,note='') {
+function show(items,note='',saved=false) {
   stopAudio();
+  $('savedNote').hidden=!saved;
   report=items;
   ran=note;
   filter='all';
@@ -318,7 +322,25 @@ function showUnchecked() {
   $('costNote').firstElementChild.textContent=kept.length?'The written terms changed. Still using the '+kept.join(', ').replace(/, ([^,]*)$/,' and $1')+' you entered. Check against the new terms.':'';
 }
 $('pitch').oninput=updateInputs;
+// The photo the written terms were read from. Edits to the text keep it, so that a corrected
+// amount is still compared with the original.
+let termsPhoto='';
+// A smaller copy of a photo, small enough to send with a check.
+async function photoCopy(file) {
+  const image=await createImageBitmap(file);
+  const scale=Math.min(1,1800/Math.max(image.width,image.height));
+  const canvas=node('canvas');
+  canvas.width=Math.round(image.width*scale);
+  canvas.height=Math.round(image.height*scale);
+  const draw=canvas.getContext('2d');
+  draw.fillStyle='#fff';
+  draw.fillRect(0,0,canvas.width,canvas.height);
+  draw.drawImage(image,0,0,canvas.width,canvas.height);
+  image.close();
+  return canvas.toDataURL('image/jpeg',.85);
+}
 $('terms').oninput=()=>{
+  if (!$('terms').value.trim()) termsPhoto='';
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
   numbers(exampleFor($('terms').value)?.numbers,typedCost());
@@ -328,12 +350,15 @@ function loadExample(id) {
   current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
+  termsPhoto='';
   dirty=false;
   notify();
   checkLength();
   numbers(sample?.numbers);
   $('calculator').open=false;
-  show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
+  // In Sarvam mode the sample opens with a saved real result, so no check is spent to see one.
+  if (live && sample?.saved) show(sample.saved.map(item=>({...item})),'',true);
+  else show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
   if (!sample) $('pitch').focus();
 }
 function switchExample(id) {
@@ -363,9 +388,10 @@ $('check').onclick=async ()=>{
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
-    const items=live ? await api('check',{pitch,terms}) : localCheck(pitch,terms);
+    const items=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto}:{})}) : localCheck(pitch,terms);
     if(!items.length) throw Error('Type a complete promise to check.');
-    show(items,live?'Checked by Sarvam 105B and Sarvam Prism in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
+    const judges=items.some(item=>item.confirmed||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
+    show(items,live?'Checked by '+judges+' in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     $('reportTitle').focus({preventScroll:true});
     if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});
     else notify(live?'Check complete. Review each cited line.':'Local check complete. Open a promise to see the evidence.');
@@ -420,31 +446,33 @@ $('upload').onclick=()=>{
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       const text=txt?await file.text():(await api('document',file,language.value)).text;
       if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
       $('terms').value=text;
       $('terms').oninput();
+      termsPhoto=photo;
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
     } catch(e) {notify(e.message);}
     finally {busy(false);}
   });
   action.disabled=true;
   input.onchange=()=>action.disabled=!input.files.length;
-  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
+  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. A photo is also sent with each check, so its amounts can be compared. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
     'This replaces the written terms. Review the text before running a check.',input,...(live?[label]:[]),action,
     ...(!live?[button('Analysis settings','mini',modeDialog)]:[]));
 };
 
 $('record').onclick=()=>{
   if(recorder?.state==='recording') { recorder.stop();return; }
-  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4 in Sarvam mode. In the local demo, type or paste what you heard.',
+  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4, or Sarvam Dictate for a long recording, in Sarvam mode. In the local demo, type or paste what you heard.',
     button('Analysis settings','black',modeDialog),button('Type the pitch','mini',()=>{dialog.close();$('pitch').focus();}));
-  modal('Record up to 25 seconds','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch.',
+  modal('Record up to 3 minutes','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch. A recording over 25 seconds takes a little longer.',
     button('I have permission · Start recording','black',startRecording));
 };
 async function startRecording() {
   dialog.close();
   stopAudio();
   busy(true,'Waiting for microphone…');
-  let stream, timer, counter;
+  let stream, timer, counter, started;
   const control=$('record'), label=control.querySelector('span');
   const finish=()=>{
     clearTimeout(timer);
@@ -460,17 +488,19 @@ async function startRecording() {
     const pieces=[];
     const type=['audio/webm','audio/mp4','audio/ogg'].find(m=>MediaRecorder.isTypeSupported(m));
     if(!type) throw Error();
-    recorder=new MediaRecorder(stream,{mimeType:type});
+    // 32 kbps is clear for speech and keeps 3 minutes under 1 MB.
+    recorder=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:32000});
     recorder.ondataavailable=e=>pieces.push(e.data);
     recorder.onerror=()=>{
       recorder.onstop=null;
       finish();busy(false);notify('The recording failed. Try typing your pitch instead.');
     };
     recorder.onstop=async ()=>{
+      const seconds=(performance.now()-started)/1000;
       finish();
-      busy(true,'Transcribing…');
+      busy(true,seconds>25?'Transcribing a long recording…':'Transcribing…');
       try {
-        const res=await api('transcribe',new Blob(pieces,{type}));
+        const res=await api('transcribe',new Blob(pieces,{type}),'',seconds);
         $('pitch').value=res.text;
         updateInputs();
         notify('Review the transcript and correct any misheard amounts before checking.');
@@ -478,13 +508,14 @@ async function startRecording() {
       finally {busy(false);}
     };
     recorder.start();
-    let seconds=25;
+    started=performance.now();
+    let seconds=180;
     busy(true,'Recording…');
     control.disabled=false;
     control.classList.add('recording');
-    label.textContent='Stop · 25s';
+    label.textContent='Stop · 180s';
     counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
-    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},25000);
+    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},180000);
   } catch {
     finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
   }
