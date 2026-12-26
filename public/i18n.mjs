@@ -11,6 +11,8 @@ const table = [
   ['New check', 'नई जाँच', 'புதிய சோதனை'],
   ['Saved result from a real check', 'असली जाँच का सहेजा हुआ नतीजा', 'உண்மையான சோதனையின் சேமித்த முடிவு'],
   ['Translate this line', 'इस लाइन का अनुवाद', 'இந்த வரியை மொழிபெயர்'],
+  ['How this was checked', 'यह कैसे जाँचा गया', 'இது எப்படிச் சரிபார்க்கப்பட்டது'],
+  ['How this was checked · read the warning', 'यह कैसे जाँचा गया · चेतावनी पढ़ें', 'இது எப்படிச் சரிபார்க்கப்பட்டது · எச்சரிக்கையைப் படியுங்கள்'],
   ['Explain in plain words', 'आसान शब्दों में समझाएँ', 'எளிய சொற்களில் விளக்கு'],
   ['Plain words by Gemma 4, an AI. The original line above is the evidence.', 'Gemma 4 AI ने आसान शब्दों में लिखा है। सबूत ऊपर की मूल लाइन है।', 'Gemma 4 AI எளிய சொற்களில் எழுதியது. மேலே உள்ள மூல வரியே ஆதாரம்.'],
   ['A plain explanation could not be trusted with this line, so it is not shown. Read the original line.', 'इस लाइन की आसान व्याख्या पर भरोसा नहीं किया जा सका, इसलिए नहीं दिखाई गई। मूल लाइन पढ़ें।', 'இந்த வரியின் எளிய விளக்கத்தை நம்ப முடியவில்லை, எனவே காட்டப்படவில்லை. மூல வரியைப் படியுங்கள்.'],

@@ -92,11 +92,11 @@ textarea:focus,input[type=number]:focus{background:white;border-color:#f78561}
 .result{margin-bottom:12px;overflow:hidden;border-radius:15px}
 summary{list-style:none;font-weight:600}
 summary::-webkit-details-marker{display:none}
-.result summary{align-items:flex-start;padding:18px 21px;position:relative;flex-direction:column;gap:9px}
+.result>summary{align-items:flex-start;padding:18px 21px;position:relative;flex-direction:column;gap:9px}
 .tag{border-radius:6px;font-size:12.5px;color:var(--tone);background:var(--tint);padding:4px 8px;font-weight:650;gap:5px;line-height:17px}
 .tag b svg{width:15px;height:15px}
-.result summary:hover{background:#fdfcf9}
-.result summary>b{position:absolute;right:20px;top:24px}
+.result>summary:hover{background:#fdfcf9}
+.result>summary>b{position:absolute;right:20px;top:24px}
 summary>b:last-child{transition:transform .2s;color:#676861}
 details[open]>summary>b:last-child{transform:rotate(180deg)}
 .claim{font-size:18px;font-weight:650;letter-spacing:-.34px;line-height:1.36;overflow-wrap:anywhere;padding-right:12px}
@@ -114,7 +114,8 @@ mark{background:#ffe28a;border-radius:3px;padding:0 1px;color:inherit}
 .detailNote{margin-top:10px}
 #savedNote{display:inline-block;margin:0 0 12px;padding:6px 11px;border:1px dashed currentColor;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}#savedNote[hidden]{display:none}
 .askRow{display:flex;gap:8px}.askRow input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid #ddd;font:inherit}#askAnswer p{line-height:1.6;overflow-wrap:anywhere}#askAnswer blockquote{margin:8px 0;overflow-wrap:anywhere}
-.translation{margin-top:10px}.translation p{line-height:1.6;overflow-wrap:anywhere}.translation small{display:block;margin-top:4px;font-size:12.5px;color:var(--sub)}
+.translation{margin-top:10px}.cardActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.cardActions .translation{margin:0}.cardActions .translation:has(small),.cardActions .translation:has(.detailNote:not(:empty)){flex-basis:100%}.cardActions .detailNote:empty{display:none}
+.how{margin-top:12px}.how>summary{width:max-content;max-width:100%;gap:5px;font-size:12.5px;color:var(--sub)}.how>summary b svg{width:14px;height:14px}.how.warned>summary{color:#9c2f17}.translation p{line-height:1.6;overflow-wrap:anywhere}.translation small{display:block;margin-top:4px;font-size:12.5px;color:var(--sub)}
 .empty{border:1px dashed #cdccc3;border-radius:15px;padding:58px 25px;text-align:center;color:var(--sub);background:#ffffff61;line-height:1.6}
 .empty b{display:flex;margin:0 auto 14px;color:var(--accent)}
 .empty b svg{width:34px;height:34px}
@@ -149,13 +150,13 @@ dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 #retry{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#retry[hidden]{display:none}
 .dubBox{margin:8px 0 4px}.dubBox div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.dubBox select{padding:4px 6px;border-radius:8px}.dubBox audio{width:100%;margin-top:6px}
 @media (max-width:1050px){
- .wrap{width:93%}.workspace{gap:21px}.inputs{padding:19px}.filters button{padding:6px 9px;font-size:12px;gap:5px}.illustration{right:2%}.hero{min-height:152px}.evidence{margin:0 17px 18px}.result summary{padding:16px 17px}#terms{height:165px}
+ .wrap{width:93%}.workspace{gap:21px}.inputs{padding:19px}.filters button{padding:6px 9px;font-size:12px;gap:5px}.illustration{right:2%}.hero{min-height:152px}.evidence{margin:0 17px 18px}.result>summary{padding:16px 17px}#terms{height:165px}
 }
 @media (max-width:840px){
  .wrap{width:min(92%,660px)}.workspace{grid-template-columns:minmax(0,1fr);gap:25px}.hero{min-height:140px}.illustration{width:159px;right:0;top:22px}h1{font-size:39px}.hero p{font-size:16px;max-width:365px}nav .actions{gap:15px}.help span{display:none}.help{padding:7px}.filters button{font-size:13px}#fields,output{grid-template-columns:1fr 1fr}#terms{height:134px}
 }
 @media (max-width:570px){
- nav{height:63px}.brand{font-size:24px;letter-spacing:-1.2px}.brand svg{width:29px;height:29px;margin-right:5px}nav .actions{gap:6px}.mode{font-size:11.5px;padding:7px 8px;gap:5px}.mode b{display:none}.black{padding:9px 10px;font-size:12px;gap:4px}.help{padding:4px}.black b svg{width:15px;height:15px}.hero{padding:23px 0;min-height:0}.illustration{display:none}h1{font-size:clamp(29px,8.7vw,41px)}h1 svg{height:9px;bottom:-3px}.hero p{font-size:15px;margin-top:10px}.inputs{padding:17px 15px 14px;border-radius:15px}h2{font-size:20px}.fieldHead{margin-top:16px}.fieldHead label{font-size:14px}textarea{font-size:16px;line-height:1.45;padding:10px 11px}#terms{height:164px}#pitch{height:96px}.check{margin-top:16px;font-size:15px;height:46px}.claim{font-size:17px}.filters button{font-size:12px}.reportHead{margin-top:0}.filters{gap:6px}.privacy{font-size:12px}.result summary{padding:15px}.evidence{margin:0 15px 16px}#costTeaser{display:none}#calculator summary{padding:17px 15px;font-size:15px}.calcBody{padding:0 15px 18px}footer{flex-direction:column;align-items:start;gap:7px;font-size:12px}output strong{font-size:16px;overflow-wrap:anywhere}.picker select{font-size:12px;width:140px}#fields,output{font-size:13px}
+ nav{height:63px}.brand{font-size:24px;letter-spacing:-1.2px}.brand svg{width:29px;height:29px;margin-right:5px}nav .actions{gap:6px}.mode{font-size:11.5px;padding:7px 8px;gap:5px}.mode b{display:none}.black{padding:9px 10px;font-size:12px;gap:4px}.help{padding:4px}.black b svg{width:15px;height:15px}.hero{padding:23px 0;min-height:0}.illustration{display:none}h1{font-size:clamp(29px,8.7vw,41px)}h1 svg{height:9px;bottom:-3px}.hero p{font-size:15px;margin-top:10px}.inputs{padding:17px 15px 14px;border-radius:15px}h2{font-size:20px}.fieldHead{margin-top:16px}.fieldHead label{font-size:14px}textarea{font-size:16px;line-height:1.45;padding:10px 11px}#terms{height:164px}#pitch{height:96px}.check{margin-top:16px;font-size:15px;height:46px}.claim{font-size:17px}.filters button{font-size:12px}.reportHead{margin-top:0}.filters{gap:6px}.privacy{font-size:12px}.result>summary{padding:15px}.evidence{margin:0 15px 16px}#costTeaser{display:none}#calculator summary{padding:17px 15px;font-size:15px}.calcBody{padding:0 15px 18px}footer{flex-direction:column;align-items:start;gap:7px;font-size:12px}output strong{font-size:16px;overflow-wrap:anywhere}.picker select{font-size:12px;width:140px}#fields,output{font-size:13px}
 }
 @media (max-width:570px){html:lang(ta-IN) h1{font-size:min(31px,7.6vw)}}
 /* On a phone the report is above the inputs, so its top is kept short: the rupee card and the
@@ -172,5 +173,5 @@ dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 @media print{
  .loanCost{background:#fff;color:#000;border:1px solid #999}.loanCost *{color:#000!important}
  #writing,#askBox{display:none!important}
- body{background:white}.wrap{width:100%}nav{height:54px}.actions,.hero,.left,.filters,footer span:last-child,#notice,dialog,#calculator:not([open]),summary>b{display:none!important}.workspace{display:block}.result{break-inside:avoid;box-shadow:none}.result summary{padding-bottom:8px}#reportNote{display:block}.result{overflow:visible}#calculator{break-inside:avoid}.reportHead{margin:18px 0}.evidence{font-size:13px}.claim{font-size:16px}
+ body{background:white}.wrap{width:100%}nav{height:54px}.actions,.hero,.left,.filters,footer span:last-child,#notice,dialog,#calculator:not([open]),summary>b{display:none!important}.workspace{display:block}.result{break-inside:avoid;box-shadow:none}.result>summary{padding-bottom:8px}#reportNote{display:block}.result{overflow:visible}#calculator{break-inside:avoid}.reportHead{margin:18px 0}.evidence{font-size:13px}.claim{font-size:16px}
 }

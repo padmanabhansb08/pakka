@@ -82,6 +82,9 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
             const low=await page.evaluate(()=>{scrollTo(0,0);return Math.max(...['#loanCost','.result.contradicted .claim'].map(s=>document.querySelector(s).getBoundingClientRect().bottom));});
             assert.ok(low<=844,'the first red promise ends at '+low+' px');
           }
+          // An open card has two buttons at most, and the model notes stay closed.
+          assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.result')].map(card=>{const was=card.open;card.open=true;
+            const bad=[...card.querySelectorAll('button')].filter(b=>b.getClientRects().length).length>2||!!card.querySelector('details[open]')||card.querySelectorAll('.how').length!==1;card.open=was;return bad;})),[false,false,false]);
           await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
           const found=await page.evaluate(width=>{
             const column=document.querySelector('.workspace').getBoundingClientRect();

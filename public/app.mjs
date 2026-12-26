@@ -186,6 +186,22 @@ function explanation(item) {
   box.append(ask,note);
   return box;
 }
+// What the models did for one card, kept closed. A warning is announced on the closed line.
+function checkedHow(item) {
+  const notes=[];
+  const note=text=>notes.push(node('p','detailNote',text));
+  if (Number.isFinite(item.probability))
+    note('Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.');
+  if (item.photoChecked) note('Clef found this line’s amounts in your photo.');
+  if (item.photoUnchecked) note('The amount in this line was not checked against your photo. Compare the two yourself.');
+  if (item.verdict==='review' && live) note(item.reason || 'The evidence or model result could not be confirmed. Review the original wording.');
+  if (!notes.length) return null;
+  const warned=item.photoUnchecked || item.verdict==='review';
+  const how=node('details',warned?'how warned':'how'), title=node('summary');
+  title.append(node('span','',warned?'How this was checked · read the warning':'How this was checked'),icon('down'));
+  how.append(title,...notes);
+  return how;
+}
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
   details.open=open;
@@ -207,19 +223,7 @@ function renderItem(item,open) {
     else quote.textContent=item.quote;
     block.append(title,quote);
     evidence.append(block);
-    const reading=translation(item);
-    if(reading) evidence.append(reading);
-    const plain=explanation(item);
-    if(plain) evidence.append(plain);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
-  if (Number.isFinite(item.probability))
-    evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
-  if (item.photoChecked)
-    evidence.append(node('p','detailNote','Clef found this line’s amounts in your photo.'));
-  if (item.photoUnchecked)
-    evidence.append(node('p','detailNote','The amount in this line was not checked against your photo. Compare the two yourself.'));
-  if (item.verdict==='review' && live)
-    evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
   const question=agentQuestion(item,languageOf(item.claim,$('pitch').value),$('terms').value);
   if(question) {
     const ask=node('div','ask'), line=node('span'), words=node('span','question',question);
@@ -228,6 +232,11 @@ function renderItem(item,open) {
     ask.append(icon('chat'),line);
     evidence.append(ask);
   }
+  const actions=node('div','cardActions');
+  if(item.quote) for(const box of [translation(item),explanation(item)]) if(box) actions.append(box);
+  if(actions.children.length) evidence.append(actions);
+  const how=checkedHow(item);
+  if(how) evidence.append(how);
   details.append(summary,evidence);
   return details;
 }
@@ -766,7 +775,7 @@ window.addEventListener('beforeprint',()=>{
   if(printState) return;
   printState={filter,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
   filter='all';render();
-  document.querySelectorAll('.result').forEach(e=>e.open=true);
+  document.querySelectorAll('.result, .result details').forEach(e=>e.open=true);
 });
 window.addEventListener('afterprint',()=>{
   if(!printState)return;
