@@ -1,0 +1,118 @@
+// Finds the four figures the loan calculator needs in the written terms, and states the real
+// cost in one sentence. No model is involved. Every figure keeps the line it came from, and
+// a figure that is missing, conditional or stated two ways is reported, never guessed.
+import { read, plain } from '../amounts.mjs';
+import { linesOf, loanCost } from './core.mjs';
+
+// Charges for something going wrong or ending early are not part of the normal repayment.
+const aside = /late|overdue|bounc|missed|default|penal|foreclos|prepa|pre-pay|part.?payment|outstanding|cancel|swap|जुर्माना|विलंब|देरी|समय से पहले|बकाया|தாமத|அபராத|முன்கூட்டியே கடனை|நிலுவை/u;
+const fields = {
+  principal: /(?:loan|sanction(?:ed)?|principal|financed?)\s*(?:loan\s*)?amount|amount\s*(?:of\s*loan|sanctioned|financed)|(?:लोन|ऋण|कर्ज|क़र्ज़)\s*(?:की\s*)?(?:राशि|रकम)|கடன்\s*தொகை/u,
+  fee: /process(?:ing)?\s*(?:fees?|charges?)|(?:प्रोसेसिंग|प्रक्रिया|प्रसंस्करण)\s*(?:फीस|फ़ीस|शुल्क|चार्ज)|செயலாக்க(?:க்)?\s*கட்டண/u,
+  payment: /(?<![a-z])e[mp]is?(?![a-z])|instal?lments?|monthly\s*(?:re)?payment|किस्त|किश्त|ईएमआई|தவணை/u,
+  months: /tenure|tenor|repayment\s*(?:period|term)|loan\s*(?:period|term)|instal?lments?|(?<![a-z])e[mp]is?(?![a-z])|अवधि|किस्त|किश्त|கடன்\s*காலம்|தவணை/u
+};
+// "A fee of ₹2,000 is deducted from the loan amount" names the loan amount without stating it.
+// It does state it when an amount follows, as in "from the loan amount of ₹1,00,000".
+const takenFrom = /(?<![a-z])(?:from|against|out\s+of)\s+(?:(?:the|your|this)\s+)?(?:(?:sanctioned|approved|disbursed)\s+)?(?:loan|sanction(?:ed)?|principal|financed?)\s*(?:loan\s*)?amount(?!\s*(?:(?:of|is)\s*|[=(]\s*)?(?:₹|rs\.?|inr|rupees|\d))|(?:लोन|ऋण|कर्ज|क़र्ज़)\s*(?:की\s*)?(?:राशि|रकम)\s*(?:में\s*)?से(?![\p{L}\p{M}])|கடன்\s*தொகையில(?:ி|்\s*இ)ருந்து/gu;
+const otherCharge = /(?:document(?:ation)?|login|stamp|insurance|valuation|legal|administrative|admin|convenience|application|file)\s*(?:\w+\s*)?(?:fees?|charges?|premium|duty)|insurance\s*(?:of|[:|=–-])\s*(?:₹|rs\.?|inr)/u;
+const COUNT = /(?<![\p{L}\p{N}.,₹])(\d{1,3})\s*(?:equal\s*|equated\s*)?(?:monthly\s*)?(?:instal|emis?(?![a-z])|मासिक\s*किस्त|किस्त|किश्त|தவணை|மாதத்\s*தவணை)|[x×]\s*(\d{1,3})(?!\s*[%\d.,])|(?:number|no\.?)\s*of\s*(?:instal?lments|e[mp]is)\s*[:|=-]?\s*(\d{1,3})(?![\d.,])/u;
+// "Nil" must be the whole answer. "Will not be waived" and "वापस नहीं होगा" are not free.
+const nil = /(?:^\s*(?:no|zero|nil)\s+process\p{L}*\s+(?:fees?|charges?)|(?:[:|=–-]|\bis|\bare)\s*(?:nil|zero|waived|शून्य)|(?:शुल्क|फीस|फ़ीस|चार्ज)\s+(?:शून्य|नहीं)(?:\s+है)?|(?:கிடையாது|இல்லை))\s*[.।]?\s*$/u;
+// A figure with a condition, a choice or a range is not the figure for this loan.
+const conditional = /(?<![\p{L}\p{M}])(?:if|unless|else|otherwise|or|whichever|higher|lower|minimum|maximum|min|max|up\s*to|between|existing|select(?:ed)?|new customers?|only for|revis\p{L}*|example|e\.g|illustrat\p{L}*|holiday|moratorium|may|subject to|starting|onwards|अगर|यदि|या|अधिकतम|न्यूनतम|उदाहरण|அல்லது|அதிகபட்ச\p{L}*|குறைந்தபட்ச\p{L}*|உதாரண\p{L}*)(?![\p{L}\p{M}])|\d\s*(?:to|-|–|से)\s*\d+\s*(?:months?|years?|महीन|माह|साल)/u;
+// The calculator assumes one payment a month.
+const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|half[\s-]?yearly|yearly|annually|daily|bullet|(?:per|a|every|each)\s+(?:week|fortnight|quarter|day))(?![a-z])|साप्ताहिक|तिमाही|दैनिक|வாராந்திர|காலாண்டு/u;
+// The RBI key facts format puts the unit in the label: "EPI (₹) | 8,885".
+const labelUnit = /\((?:in\s+)?(?:₹|rs\.?|inr|rupees)\)/u;
+
+// "2.1 A fee of ₹2,000": the clause number is not an amount.
+const body = text => plain(text).replace(/^\s*(?:\(?\d{1,2}(?:\.\d{1,2})*[.)]?|[•*–-])\s+(?=\p{L})/u, '');
+
+function candidates(name, text, row) {
+  const { amounts } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
+  const doubtful = conditional.test(row); // The whole row, so a split never drops a condition.
+  if (name === 'months') {
+    const counted = COUNT.exec(text), lengths = amounts.map(a => /^(\d+)mo$/.exec(a.length || '')?.[1]).filter(Boolean).map(Number);
+    return [...new Set([...(counted ? [Number(counted[1] ?? counted[2] ?? counted[3])] : []), ...lengths])].map(value => ({ value, vague:doubtful }));
+  }
+  if (name === 'fee') {
+    const gst = /gst|tax|जीएसटी|ஜிஎஸ்டி/u.test(text) && !/inclu|सहित|உட்பட/u.test(text);
+    if (money.length) return money.map(a => ({ value:a.value, gst, vague:doubtful || !!a.bound }));
+    const share = amounts.filter(a => a.unit === '%');
+    if (share.length) return share.filter(a => a.value !== 18 || !gst).map(a => ({ percent:a.value, gst, vague:doubtful || !!a.bound }));
+    return nil.test(text) ? [{ value:0, vague:doubtful }] : [];
+  }
+  return money.map(a => ({ value:a.value, vague:doubtful || !!a.bound }));
+}
+
+// Returns { found, missing, unclear, notes }. "found" is complete only if the other lists are empty.
+export function loanFacts(terms) {
+  const found = {}, missing = [], unclear = [], notes = [];
+  const rows = linesOf(terms).map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean));
+  for (const name of Object.keys(fields)) {
+    const other = Object.keys(fields).filter(x => x !== name && x !== 'months');
+    const stated = name === 'principal' ? rows.map(row => ({ ...row, clean:row.clean.replace(takenFrom, ' ') })) : rows;
+    const hits = stated.filter(row => fields[name].test(row.clean)).flatMap(row => {
+      // One row may state two figures, as in "Loan amount ₹1,00,000, processing fee ₹2,000".
+      const parts = row.clean.split(/[;।]|,\s+|\.\s+/u);
+      const own = parts.filter(p => fields[name].test(p));
+      const scope = name !== 'months' && other.some(x => fields[x].test(row.clean)) && own.length ? own.join(' ; ') : row.clean;
+      return candidates(name, scope, row.clean).map(c => ({ ...c, line:row.line, quote:row.text.trim() }));
+    });
+    if (!hits.length) { missing.push(name); continue; }
+    const keys = new Set(hits.map(h => h.value ?? h.percent + '%'));
+    if (keys.size > 1 || hits.some(h => h.vague || !Number.isFinite(h.value ?? h.percent))) {
+      unclear.push({ name, lines:[...new Set(hits.map(h => h.line))] });
+      continue;
+    }
+    found[name] = hits[0];
+  }
+  const odd = rows.filter(row => (fields.payment.test(row.clean) || /repay/u.test(row.clean)) && notMonthly.test(row.clean));
+  if (odd.length) {
+    delete found.payment;
+    if (!unclear.some(u => u.name === 'payment')) unclear.push({ name:'payment', lines:odd.map(row => row.line) });
+  }
+  if (found.fee?.percent !== undefined) {
+    if (found.principal) found.fee = { ...found.fee, value:Math.round(found.principal.value * found.fee.percent) / 100 };
+    else { delete found.fee; missing.push('fee'); }
+  }
+  if (found.fee?.gst) notes.push('gst');
+  const extra = rows.filter(row => otherCharge.test(row.clean) && read(row.clean).amounts.some(a => a.unit === '₹' && a.value > 0));
+  if (extra.length) notes.push('other');
+  if (rows.some(row => /floating|variable|repo rate|फ्लोटिंग|step.?up/u.test(row.clean))) notes.push('floating');
+  return { found, missing, unclear, notes, extra:extra.map(({ line, text }) => ({ line, quote:text.trim() })) };
+}
+
+const rupees = new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 });
+const words = {
+  'en-IN': { main:c => `You receive ${c.received}. You repay ${c.total}. The loan costs you ${c.cost}, a real rate of ${c.rate}% a year.`,
+    cost:c => `This loan costs you ${c}.`,
+    flat:r => `Leave out the fee, and the same loan can be quoted as “${r}% flat”.`,
+    gst:'GST on the fee is not included, so the real cost is higher.', other:'Other charges in the document are not included.', floating:'The rate can change, so this may not stay the same.' },
+  'hi-IN': { main:c => `आपको ${c.received} मिलेंगे। आप ${c.total} लौटाएँगे। इस लोन की लागत ${c.cost} है, यानी असली दर ${c.rate}% सालाना।`,
+    cost:c => `इस लोन की लागत ${c} है।`,
+    flat:r => `फीस छिपाकर इसी लोन को “${r}% फ्लैट” बताया जा सकता है।`,
+    gst:'शुल्क पर GST इसमें शामिल नहीं है, इसलिए असली लागत ज़्यादा होगी।', other:'दस्तावेज़ के दूसरे शुल्क इसमें शामिल नहीं हैं।', floating:'ब्याज दर बदल सकती है, इसलिए यह लागत भी बदल सकती है।' },
+  'ta-IN': { main:c => `உங்களுக்குக் கிடைப்பது ${c.received}. நீங்கள் திருப்பிச் செலுத்துவது ${c.total}. கடனின் செலவு ${c.cost}, அதாவது உண்மையான வட்டி ஆண்டுக்கு ${c.rate}%.`,
+    cost:c => `இந்தக் கடனின் செலவு ${c}.`,
+    flat:r => `கட்டணத்தைச் சொல்லாமல், இதே கடனை “${r}% ஃபிளாட்” என்று சொல்ல முடியும்.`,
+    gst:'கட்டணத்தின் மீதான GST இதில் சேர்க்கப்படவில்லை. எனவே உண்மையான செலவு அதிகமாக இருக்கும்.', other:'ஆவணத்தில் உள்ள பிற கட்டணங்கள் இதில் சேர்க்கப்படவில்லை.', floating:'வட்டி விகிதம் மாறலாம். எனவே இந்தச் செலவும் மாறலாம்.' }
+};
+
+// Returns null unless all four figures were read. The caller shows "missing" and "unclear" instead.
+export function loanStory(terms, language = 'en-IN') {
+  const facts = loanFacts(terms), { principal, fee, payment, months } = facts.found;
+  if (facts.missing.length || facts.unclear.length) return { ...facts, story:null };
+  let cost;
+  try { cost = loanCost(principal.value, fee.value, payment.value, months.value); }
+  catch (err) { return { ...facts, story:null, problem:err.message }; }
+  const t = words[language] || words['en-IN'];
+  // What the same loan looks like when quoted as a "flat" rate, with the fee left out.
+  const flat = (cost.total - principal.value) / principal.value / (months.value / 12);
+  const text = [t.main({ received:rupees.format(cost.received), total:rupees.format(cost.total), cost:rupees.format(cost.cost), rate:(cost.effective * 100).toFixed(2) }),
+    ...facts.notes.map(n => t[n])].join(' ');
+  const flatText = fee.value > 0 && flat > 0 ? t.flat((flat * 100).toFixed(2)) : '';
+  return { ...facts, story:{ ...cost, flat, text, summary:[t.cost(rupees.format(cost.cost)), flatText, ...facts.notes.map(n => t[n])].filter(Boolean).join(' '), numbers:[principal.value, fee.value, payment.value, months.value],
+    lines:[...new Set([principal, fee, payment, months].map(f => f.line))].sort((a, b) => a - b) } };
+}

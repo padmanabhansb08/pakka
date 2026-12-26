@@ -13,6 +13,7 @@
   <nav class="wrap" aria-label="Main">
     <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 13C3 5 10 2 20 2s17 3 17 14v4c0 10-6 14-16 14h-6L6 39l1-9C3 27 3 23 3 19Z" fill="#f4532a"/><path d="m11 18 6 6 12-13" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.9"/></svg>Bareeki<span>.</span></div>
     <div class="actions">
+      <select id="lang" class="lang" aria-label="Language" translate="no"><option value="en">English</option><option value="hi">हिन्दी</option><option value="ta">தமிழ்</option></select>
       <button id="mode" class="mode" title="Change analysis mode"><i></i><span>Demo mode</span><b data-icon="down"></b></button>
       <button id="help" class="help" aria-label="How it works"><b data-icon="help"></b><span>How it works</span></button>
       <button id="reset" class="black"><b data-icon="add"></b>New check</button>
@@ -74,6 +75,7 @@
           <button id="print" aria-label="Print or save report as PDF" title="Print or save as PDF" class="mini square"><b data-icon="print"></b></button>
         </div>
       </div>
+      <section id="loanCost" class="loanCost" aria-labelledby="loanCostTitle" hidden></section>
       <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
       <div id="results"></div>
       <p id="reportNote"></p>

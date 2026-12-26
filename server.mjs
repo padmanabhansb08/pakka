@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { sarvam, Problem } from './sarvam.mjs';
 
 const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/app.mjs','app.mjs'],
-  ['/core.mjs','core.mjs'], ['/style.css','style.css']]);
+  ['/core.mjs','core.mjs'], ['/style.css','style.css'],
+  ['/loan.mjs','loan.mjs'], ['/i18n.mjs','i18n.mjs'], ['/amounts.mjs','../amounts.mjs']]);
 const formats = {
   document: { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png' },
   transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' }
