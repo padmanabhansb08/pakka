@@ -97,6 +97,12 @@ The 16 documents are made up, and the labels were written by the project, so thi
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
+On macOS or Linux:
+
+```sh
+cp -n .env.example .env
+```
+
 4. Start the app:
 
 ```sh
@@ -106,6 +112,8 @@ npm start
 5. Open http://127.0.0.1:4173. Run this way, the server only accepts connections from this computer.
 
 The app opens in **Demo mode** even if a key is available. For the live AI, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present, so try a fictional example first to confirm account access and billing.
+
+### Walk through the examples in Demo mode
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
