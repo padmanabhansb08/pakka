@@ -207,8 +207,9 @@ function render() {
   if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
-function show(items,note='') {
+function show(items,note='',saved=false) {
   stopAudio();
+  $('savedNote').hidden=!saved;
   report=items;
   ran=note;
   filter='all';
@@ -307,7 +308,9 @@ function loadExample(id) {
   checkLength();
   numbers(sample?.numbers);
   $('calculator').open=false;
-  show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
+  // In Sarvam mode the sample opens with a saved real result, so no check is spent to see one.
+  if (live && sample?.saved) show(sample.saved.map(item=>({...item})),'',true);
+  else show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
   if (!sample) $('pitch').focus();
 }
 function switchExample(id) {

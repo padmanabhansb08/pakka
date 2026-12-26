@@ -16,7 +16,7 @@
 ## Try it in 30 seconds
 
 1. Open [the site](https://pakka-0iod.onrender.com). On free hosting, the first visit can take up to a minute.
-2. Select **Check promises**. The fictional loan is already filled in, and this runs the real Sarvam models.
+2. The page opens with a saved result from a real check of a fictional loan. Select **Check promises** to run it again on the real Sarvam models.
 3. Open the red card to see the exact line that contradicts the agent, and a question to ask.
 4. Scroll to **Get it in writing** for a ready message to the agent.
 5. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
@@ -84,7 +84,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 143 passing |
+| Project tests, offline | 145 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
@@ -98,6 +98,12 @@ The 16 documents are made up, and the labels were written by the project, so thi
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
+On macOS or Linux:
+
+```sh
+cp -n .env.example .env
+```
+
 4. Start the app:
 
 ```sh
@@ -107,6 +113,8 @@ npm start
 5. Open http://127.0.0.1:4173. Run this way, the server only accepts connections from this computer.
 
 The app opens in **Demo mode** even if a key is available. For the live AI, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present, so try a fictional example first to confirm account access and billing.
+
+### Walk through the examples in Demo mode
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.

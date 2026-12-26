@@ -9,6 +9,7 @@ const table = [
   ['Sarvam mode', 'Sarvam मोड', 'Sarvam முறை'],
   ['How it works', 'यह कैसे काम करता है', 'இது எப்படி வேலை செய்கிறது'],
   ['New check', 'नई जाँच', 'புதிய சோதனை'],
+  ['Saved result from a real check', 'असली जाँच का सहेजा हुआ नतीजा', 'உண்மையான சோதனையின் சேமித்த முடிவு'],
   ['Translate this line', 'इस लाइन का अनुवाद', 'இந்த வரியை மொழிபெயர்'],
   ['Machine translation by Sarvam. The original line above is the evidence.', 'यह Sarvam का मशीनी अनुवाद है। सबूत ऊपर वाली मूल लाइन ही है।', 'இது Sarvam இன் இயந்திர மொழிபெயர்ப்பு. மேலே உள்ள மூல வரியே ஆதாரம்.'],
   ['Your inputs', 'आपकी जानकारी', 'உங்கள் தகவல்'],

@@ -3,7 +3,17 @@ export const examples = {
     name: "Personal loan",
     pitch: "There’s no processing fee. Your EMI is ₹8,885. You get free insurance.",
     terms: "1.1 Loan amount: ₹1,00,000.\n2.1 A processing fee of ₹2,000 is deducted upfront.\n3.1 Repayment: 12 monthly instalments of ₹8,885.",
-    numbers: [100000, 2000, 8885, 12]
+    numbers: [100000, 2000, 8885, 12],
+    // What Sarvam 105B and Sarvam Prism returned for this pitch and these terms on 26 December 2026,
+    // copied as it was. The page shows it before the first check. Run the check again if either changes.
+    saved: [
+      { claim:'There’s no processing fee', verdict:'contradicted', probability:0.9636899828910828, topChoice:'contradicted',
+        question:'Is there a processing fee?', line:2, quote:'2.1 A processing fee of ₹2,000 is deducted upfront.' },
+      { claim:'Your EMI is ₹8,885', verdict:'supported', probability:0.9466259479522705, topChoice:'supported',
+        question:'What is your EMI?', line:3, quote:'3.1 Repayment: 12 monthly instalments of ₹8,885.' },
+      { claim:'You get free insurance', verdict:'missing', probability:0.9674212336540222, topChoice:'missing',
+        question:'Do you get free insurance?', quote:'' }
+    ]
   },
   policy: {
     name: "Life insurance",
