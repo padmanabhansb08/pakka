@@ -78,7 +78,9 @@ export function sameLanguage(question, claim, pitch = claim) {
   return script ? all > 0 && count(new RegExp(script.source, 'gu')) >= all * .3 : all > 0 && count(/\p{Script=Latin}/gu) >= all * .7;
 }
 
-export const limits = { pitch: 1600, terms: 18000 };
+// Three minutes of speech measured at Bulbul's pace is 2,400 to 3,000 characters, and a fast
+// talker says more. The pitch limit leaves room for that.
+export const limits = { pitch: 5000, terms: 18000 };
 // Text over the limit stays in the box. Cutting it could remove a condition.
 export function lengthProblem(pitch, terms) {
   return [['sales pitch', pitch.length - limits.pitch, limits.pitch], ['written terms', terms.length - limits.terms, limits.terms]]
