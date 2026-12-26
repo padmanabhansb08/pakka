@@ -3,6 +3,7 @@ import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, sp
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 import { read } from './amounts.mjs';
+import { asker } from './ask.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -116,6 +117,12 @@ export function sameFigures(text, translated) {
   const before = figures(text), after = figures(translated);
   return before.length === after.length && before.every((x, i) =>
     x.n === after[i].n && x.percent === after[i].percent && (!x.base || !after[i].base || x.base === after[i].base));
+}
+
+// Every amount in an answer must be on the lines it cites.
+export function addsNoAmount(lines, answer) {
+  const have = new Set(figures(lines).map(f => f.n + (f.percent ? '%' : '')));
+  return figures(answer).every(f => have.has(f.n + (f.percent ? '%' : '')));
 }
 
 export function decide(item, answer) {
@@ -315,5 +322,6 @@ export function sarvam(key, send = fetch, delay = wait) {
       throw new Problem('The translation could not be trusted with the amounts, so it is not shown. Read the original line.', 502);
     return {text:out.trim()};
   }
-  return {check, document, transcribe, speak, translate};
+  const ask = asker({key, send, Problem, linesOf, validateText, limits, addsNoAmount, speechLanguage});
+  return {check, document, transcribe, speak, translate, ask};
 }

@@ -206,7 +206,42 @@ function render() {
   if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
+// Each report starts with an empty question box. An answer for an earlier document is dropped.
+let asked=0;
+function resetAsk(shown) {
+  asked++;
+  $('askBox').hidden=!shown;
+  $('askAnswer').replaceChildren();
+  $('question').value='';
+  $('askButton').disabled=false;
+}
+$('askButton').onclick=async ()=>{
+  const question=$('question').value.trim(), box=$('askAnswer');
+  if (!question) return $('question').focus();
+  const mine=++asked;
+  $('askButton').disabled=true;
+  box.replaceChildren(node('p','detailNote','Asking the agent…'));
+  try {
+    const got=await api('ask',{terms:$('terms').value,question});
+    if (mine!==asked) return;
+    const parts=[];
+    if (got.answer) {
+      const text=node('p','',got.answer);
+      text.translate=false;
+      parts.push(text,node('p','detailNote','Answered by a Sarvam agent. The lines below are the evidence.'));
+    } else parts.push(node('p','detailNote',got.note));
+    for (const q of got.quotes) {
+      const quote=node('blockquote','',q.text);
+      quote.translate=false;
+      parts.push(node('div','lineTitle','Written terms · Line '+q.line),quote);
+    }
+    box.replaceChildren(...parts);
+  } catch(e) {if (mine===asked) box.replaceChildren(node('p','detailNote',e.message));}
+  finally {if (mine===asked) $('askButton').disabled=false;}
+};
+$('question').onkeydown=e=>{if(e.key==='Enter') $('askButton').click();};
 function show(items,note='') {
+  resetAsk(live && items.length);
   stopAudio();
   report=items;
   ran=note;

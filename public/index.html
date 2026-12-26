@@ -79,6 +79,12 @@
       <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
       <div id="results"></div>
       <p id="reportNote"></p>
+      <section id="askBox" class="panel" aria-labelledby="askTitle" hidden>
+        <h3 id="askTitle"><b data-icon="chat"></b>Ask about your terms</h3>
+        <p>A Sarvam agent answers from your written terms. It gets the terms and your question, and the session is deleted afterwards.</p>
+        <div class="askRow"><input id="question" type="text" aria-label="Your question" placeholder="What happens if I close the loan early?" autocomplete="off"><button id="askButton" class="mini">Ask</button></div>
+        <div id="askAnswer" role="status"></div>
+      </section>
       <section id="writing" class="panel" aria-labelledby="writingTitle" hidden>
         <h3 id="writingTitle"><b data-icon="chat"></b>Get it in writing</h3>
         <p>Ask the agent to confirm these points before you sign. You can edit the message.</p>
