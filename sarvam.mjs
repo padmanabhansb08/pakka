@@ -1,7 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages } from './public/core.mjs';
+import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages, speechLanguage } from './public/core.mjs';
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
+import { read } from './amounts.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -100,6 +101,21 @@ function splitJoined(part, found) {
     end = start + claim.length;
   }
   return end === part.length ? found : null;
+}
+
+// The numbers in a text, in any script, with any percent sign and unit of time. Indian languages
+// write endings straight onto a number, as in "12টি" or "₹8,885ના", so a space is put between.
+// A scale word such as "লাখ" is still read after the space.
+const figures = text => read(text.replace(/(\p{Nd})(?=(?!\p{Script=Latin})[\p{L}\p{M}])/gu, '$1 ')).amounts.map(a => {
+  const [, count, base = ''] = /^([\d.]+)([a-z]+)$/.exec(a.length || '') || [];
+  return { n:count ?? String(a.value), percent:a.unit === '%', base };
+}).sort((x, y) => x.n.localeCompare(y.n) || x.percent - y.percent);
+// "12 monthly instalments" may come back as "12 months", so a unit of time counts only when both
+// sides name one. Numbers and percentages must match exactly.
+export function sameFigures(text, translated) {
+  const before = figures(text), after = figures(translated);
+  return before.length === after.length && before.every((x, i) =>
+    x.n === after[i].n && x.percent === after[i].percent && (!x.base || !after[i].base || x.base === after[i].base));
 }
 
 export function decide(item, answer) {
@@ -283,5 +299,21 @@ export function sarvam(key, send = fetch, delay = wait) {
     if (!response?.audios?.[0]) throw new Problem('Speech was unavailable. Read the report below.',502);
     return {audio:response.audios[0]};
   }
-  return {check, document, transcribe, speak};
+  // Reads one quoted line in the customer's language. The original stays the evidence, and a
+  // translation that changes or loses an amount is not shown at all.
+  async function translate(data) {
+    // The clause number stays on the original line above, so it is not sent.
+    const text = validateText(data?.text, 2000, 'the line to translate').replace(/^\(?\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?=\p{L})/u, '');
+    const source = speechLanguage([text]);
+    if (!speechLanguages.includes(data.language) || data.language === source) throw new Problem('Choose a supported language.');
+    // In Indian lending "foreclosure" is closing a loan early. Unexplained, it is often
+    // translated as seizing or mortgaging property.
+    const input = text.replace(/\bfore-?closure\b/gi, 'early loan closure');
+    const response = await api('/translate', {input, source_language_code:source, target_language_code:data.language, model:'sarvam-translate:v1'});
+    const out = response?.translated_text;
+    if (typeof out !== 'string' || !out.trim() || !sameFigures(text, out))
+      throw new Problem('The translation could not be trusted with the amounts, so it is not shown. Read the original line.', 502);
+    return {text:out.trim()};
+  }
+  return {check, document, transcribe, speak, translate};
 }
