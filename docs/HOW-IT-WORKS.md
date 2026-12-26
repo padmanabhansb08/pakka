@@ -38,7 +38,7 @@ flowchart TB
 
 ## The loan cost
 
-Code reads the loan amount, upfront fee, EMI and number of months from the written terms, when each is stated once and plainly. No model is involved. If a figure is missing, conditional or stated two ways, Bareeki says so and gives no number. It also gives no number when money is held back another way: instalments taken in advance, part of the loan used to close an old one, or a paid-out amount that the fee does not explain. GST, other charges and floating rates are pointed out, not added in.
+Code reads the loan amount, upfront fee, EMI and number of months from the written terms, when each is stated once and plainly. No model is involved. If a figure is missing, conditional or stated two ways, Bareeki says so and gives no number. The terms must also show that payments are monthly, with words such as "EMI", "monthly" or "p.m.", or as many instalments as months. A fee that is refunded or added to the loan gives no number either. It also gives no number when money is held back another way: instalments taken in advance, part of the loan used to close an old one, or a paid-out amount that the fee does not explain. GST, other charges and floating rates are pointed out, not added in.
 
 The calculator uses the principal less the upfront deduction as the first inflow. It solves for the monthly rate that discounts equal month-end payments to that amount, then computes `(1 + monthly rate)^12 - 1`. This estimate assumes no other payments, taxes, fees, refunds, delays or rate changes. The lender's disclosed APR may use different conventions. You can type the figures yourself. If the written terms change, amounts you typed stay, with a warning until each one is changed or confirmed.
 

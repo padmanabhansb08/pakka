@@ -27,7 +27,21 @@ const nil = /(?:^\s*(?:no|zero|nil)\s+process\p{L}*\s+(?:fees?|charges?)|(?:[:|=
 // A figure with a condition, a choice or a range is not the figure for this loan.
 const conditional = /(?<![\p{L}\p{M}])(?:if|unless|else|otherwise|or|whichever|higher|lower|minimum|maximum|min|max|up\s*to|between|existing|select(?:ed)?|new customers?|only for|revis\p{L}*|example|e\.g|illustrat\p{L}*|holiday|moratorium|may|subject to|starting|onwards|अगर|यदि|या|अधिकतम|न्यूनतम|उदाहरण|அல்லது|அதிகபட்ச\p{L}*|குறைந்தபட்ச\p{L}*|உதாரண\p{L}*)(?![\p{L}\p{M}])|\d\s*(?:to|-|–|से)\s*\d+\s*(?:months?|years?|महीन|माह|साल)/u;
 // The calculator assumes one payment a month.
-const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|half[\s-]?yearly|yearly|annually|daily|bullet|(?:per|a|every|each)\s+(?:week|fortnight|quarter|day))(?![a-z])|साप्ताहिक|तिमाही|दैनिक|வாராந்திர|காலாண்டு/u;
+const after = String.raw`(?:₹|rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?\s*(?:\/-\s*)?`;
+const notMonthly = /(?<![a-z])(?:weekly|fortnight\p{L}*|bi-?weekly|quarterly|half[\s-]?yearly|yearly|annually|daily|bullet|(?:per|a|every|each)\s+(?:\d+\s+)?(?:weeks?|fortnights?|quarters?|days?))(?![a-z])|साप्ताहिक|तिमाही|दैनिक|हफ्त|हफ़्त|सप्ताह|रोज़ाना|रोजाना|வார(?:த்|ம்|ா)|காலாண்டு|தினசரி|நாள்தோறும்/u;
+const otherRate = new RegExp(after + String.raw`\/\s*(?:day|week|wk|fortnight|quarter|year|yr|annum)(?![a-z])|(?<![a-z])every\s+(?:[2-9]|\d{2}|two|three|four|six)\s+months`, 'u');
+// Nor may it be assumed. Some row about the instalment must say that it is monthly, as "EMI" does.
+const monthly = /(?<![a-z])(?:e[mp]is?|monthly|(?:per|a|every|each)\s+month)(?![a-z])|मासिक|माहवार|(?:हर|प्रति)\s*(?:माह|महीन)|ईएमआई|மாத(?:த்|ாந்த|\s*தவணை|ந்தோறும்)|ஒவ்வொரு\s*மாத|இஎம்ஐ|ஈஎம்ஐ/u;
+// "/month", "p.m." after an amount, "month-wise", and "महीने की किस्त" when no count of months is in front.
+const alsoMonthly = new RegExp(after + String.raw`(?:\/\s*(?:month|mo)|p\.\s?m\.|pm)(?![a-z])|(?<![a-z])month[\s-]?wise\s+(?:instal?lments?|e[mp]is?|(?:re)?payments?(?!\s*schedule))|(?<!(?:\d|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|बारह|दूसरे|आधे)\s*)(?:महीने|माह)\s*की\s*(?:किस्त|किश्त)|(?<!(?:\d|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|அரை|ஒன்றரை)\s*)மாதம்\s*(?:செலுத்த|₹|ரூ|தவணை)|மாதாமாதம்|மாதம்\s*தோறும்`, 'u');
+// A row of its own, as in "Repayment frequency: Monthly". How often interest or a statement comes says nothing.
+const statedMonthly = /(?:(?:repayment|instal?ments?|payment|e[mp]is?)\s+(?:frequency|periodicity|interval|cycle|schedule|mode)|(?:frequency|periodicity)\s+of\s+(?:the\s+)?(?:repayments?|instal?ments?|payments?|e[mp]is?))\s*(?:is\s+)?[:|=–—-]*\s*monthly(?![a-z])|(?:भुगतान|चुकौती)\s*(?:की\s*)?(?:आवृत्ति|अवधि|तरीका)?\s*[:|=–—-]\s*(?:मासिक|हर महीने)|திருப்பிச்\s*செலுத்(?:தும்|தல்)\s*(?:முறை|இடைவெளி)?\s*[:|=–—-]\s*(?:மாதந்தோறும்|மாதாந்திர)/u;
+const interestOnly = /interest|statement|premium|insurance|ब्याज|बीमा|வட்டி|காப்பீட/u;
+const sentMonthly = /statement[^.;]*?(?:sent|issued|generated|enclosed|emailed)/u;
+const everyFewMonths = /(?<![a-z])(?:bi-?|(?:two|three|four|six|\d{1,2})-)monthly/u;
+// A fee that comes back, or is added to the loan, is not a fee deducted at the start.
+const feeMoves = /(?<!non[\s-]?)(?<!not\s)(?<!not\s+be\s)(?<!\bno\s)refund(?:ed|able)?(?![a-z])|(?<!\bno\s)cash\s?back|(?:added|add|included)\s+(?:to|in)\s+(?:the\s+|your\s+)?(?:loan|principal|emi)|capitali[sz]ed|(?:लोन|ऋण|कर्ज)[^।]*?(?:जोड़|शामिल)|(?:वापस|लौटा)(?!ी?\s*नहीं)|கடன[^.]*?சேர்க்கப்படும்|திருப்பித்\s*தரப்படும்/u;
+const paymentMoves = /waive[ds]?(?![a-z])|cash\s?back|माफ|தள்ளுபடி/u;
 // The RBI key facts format puts the unit in the label: "EPI (₹) | 8,885".
 const labelUnit = /\((?:in\s+)?(?:₹|rs\.?|inr|rupees)\)/u;
 
@@ -116,7 +130,7 @@ export function loanFacts(terms) {
     }
     found[name] = hits[0];
   }
-  const odd = rows.filter(row => (fields.payment.test(row.clean) || /repay/u.test(row.clean)) && notMonthly.test(row.clean));
+  const odd = rows.filter(row => (fields.payment.test(row.clean) || /repay/u.test(row.clean)) && (notMonthly.test(row.clean) || otherRate.test(row.text.toLowerCase())));
   if (odd.length) {
     delete found.payment;
     if (!unclear.some(u => u.name === 'payment')) unclear.push({ name:'payment', lines:odd.map(row => row.line) });
@@ -142,8 +156,26 @@ export function loanFacts(terms) {
   }
   const extra = rows.filter(row => (otherCharge.test(row.clean) || preEmi.test(row.clean)) && rupeesOn(row).length);
   if (extra.length) notes.push('other');
+  const pays = lowered.filter(row => !aside.test(row.clean) && fields.payment.test(row.clean));
+  const said = row => row.text.normalize('NFC').toLowerCase();
+  const provedMonthly = pays.some(row => !sentMonthly.test(said(row)) && (monthly.test(said(row)) || alsoMonthly.test(said(row)))) ||
+    lowered.some(row => statedMonthly.test(said(row)) && !interestOnly.test(said(row))) || onePerMonth(rows, found.months?.value);
+  if (found.payment && !provedMonthly) { delete found.payment; doubt('payment', pays); }
+  doubt('payment', pays.filter(row => paymentMoves.test(row.clean) || everyFewMonths.test(row.text.toLowerCase())));
+  doubt('fee', lowered.filter(row => fields.fee.test(row.clean) && feeMoves.test(row.clean)));
   if (rows.some(row => /floating|variable|repo rate|फ्लोटिंग|step.?up/u.test(row.clean))) notes.push('floating');
   return { found, missing, unclear, notes, extra:extra.map(({ line, text }) => ({ line, quote:text.trim() })) };
+}
+
+// "12 instalments over 12 months" is one a month. The months must be written as time, on the
+// same row or a tenure row, so that a lock-in period or a count of instalments is not taken for it.
+const tenureRow = /tenure|tenor|(?:repayment|loan)\s*(?:period|term)|अवधि|கடன்\s*காலம்/u;
+const spread = /(?:over|in|across)\s+\d+\s*months/u;
+function onePerMonth(rows, months) {
+  if (!months) return false;
+  const counted = row => { const m = COUNT.exec(row.clean); return !!m && Number(m[1] ?? m[2] ?? m[3]) === months; };
+  const timed = row => (tenureRow.test(row.clean) || counted(row) && spread.test(row.clean)) && read(row.clean).amounts.some(a => a.length === months + 'mo');
+  return rows.some(counted) && rows.some(timed);
 }
 
 const rupees = new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 });
