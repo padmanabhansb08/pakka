@@ -175,16 +175,23 @@ export function sarvam(key, send = fetch, delay = wait) {
     validateText(data?.terms, limits.terms, 'the document text');
     const terms = data.terms;
     const lines = linesOf(terms);
-    const response = await api('/v2/chat/completions', {
-      model: 'sarvam-105b', reasoning_effort: null, temperature: 0, max_tokens: 1200,
-      response_format: claimList,
-      messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch})}]
-    });
+    const list = async () => {
+      const response = await api('/v2/chat/completions', {
+        model: 'sarvam-105b', reasoning_effort: null, temperature: 0, max_tokens: 1200,
+        response_format: claimList,
+        messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch})}]
+      });
+      try {
+        const found = JSON.parse(response?.choices?.[0]?.message?.content)?.claims;
+        return Array.isArray(found) ? found : [];
+      } catch { return []; }
+    };
     // The model can alter an amount while copying, skip a sentence or return cut-off
     // JSON. Use its text only for exact copies, and check the original sentence for the rest.
-    let claims;
-    try { claims = JSON.parse(response?.choices?.[0]?.message?.content)?.claims; } catch {}
-    if (!Array.isArray(claims)) claims = [];
+    // It sometimes answers with an English translation or nonsense, so ask once more.
+    const usable = found => found.some(c => typeof c?.claim === 'string' && splitPitch(pitch).some(part => locate(part, c.claim)));
+    let claims = await list();
+    if (!usable(claims)) claims = await list();
     const items = [];
     for (const part of splitPitch(pitch)) {
       const found = [];
