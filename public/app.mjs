@@ -73,6 +73,21 @@ function busy(flag, text='') {
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
 }
+const UNREACHABLE='Could not reach the server, so check your connection and try again; nothing you typed was lost.';
+const status=async()=>(await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(4000)})).json();
+// A free host sleeps when nobody visits. Asking how it is costs nothing, so it is woken before
+// anything is sent, and a request that uses credits is never sent twice.
+async function awake() {
+  try {
+    for(let tries=0;tries<12;tries++) {
+      try {return await status();} catch {}
+      if(!navigator.onLine) break;
+      $('waking').hidden=false;
+      await new Promise(next=>setTimeout(next,3000));
+    }
+    throw Error(UNREACHABLE);
+  } finally {$('waking').hidden=true;}
+}
 async function api(id,data,language='',seconds=0) {
   if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
   const headers={'X-Pakka-Consent':'yes'};
@@ -82,11 +97,13 @@ async function api(id,data,language='',seconds=0) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
   }
+  await awake();
   let r, body;
-  try {
-    r=await fetch('/api/'+id,{method:'POST',headers,body:data});
-    body=await r.json();
-  } catch {throw Error('Could not reach the server. Check your connection and try again. Nothing you typed was lost.');}
+  try {r=await fetch('/api/'+id,{method:'POST',headers,body:data});}
+  catch {throw Error(UNREACHABLE);}
+  // A host's own error page, sent while it restarts, is not JSON.
+  try {body=await r.json();}
+  catch {throw Error(r.status>=500?'The server was restarting, so wait half a minute and try again; nothing you typed was lost.':UNREACHABLE);}
   if(!r.ok) throw Error(body.error || 'Unable to complete your request. Try again.');
   return body;
 }
@@ -481,7 +498,6 @@ $('check').onclick=async ()=>{
     notify(problem);
     return $(pitch.length>limits.pitch?'pitch':'terms').focus();
   }
-  show([]);
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
@@ -542,8 +558,9 @@ $('upload').onclick=()=>{
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       sent=!txt;
       const text=txt?await file.text():(await api('document',file,language.value)).text;
-      if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
-      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
+      if (!text.trim()) throw Error('No text could be read, so take a sharper photo or paste the text.');
+      if (text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file).catch(()=>{throw Error('The photo could not be read, so upload it again.');}):'';
       $('terms').value=text;
       $('terms').oninput();
       termsPhoto=photo;
@@ -649,7 +666,9 @@ async function startRecording() {
     recorder.onstop=()=>{
       const seconds=(performance.now()-started)/1000;
       finish();
-      transcribe(new Blob(pieces,{type}),seconds);
+      const blob=new Blob(pieces,{type});
+      if(!blob.size) {busy(false);return notify('Nothing was recorded, so record again closer to the microphone, or type the pitch.');}
+      transcribe(blob,seconds);
     };
     const transcribe=async (blob,seconds)=>{
       offerRetry();
@@ -677,7 +696,7 @@ async function startRecording() {
     counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
     timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},180000);
   } catch {
-    finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
+    finish();busy(false);notify('Allow the microphone in your browser settings, or type the pitch instead.');
   }
 }
 // The agent plays the salesperson. The customer practises asking for each point in writing.
@@ -722,7 +741,7 @@ $('practise').onclick=()=>{
       timer=setTimeout(end,180000);
     } catch(e) {
       drop();
-      if(mine===callNumber) finished(['NotAllowedError','NotFoundError'].includes(e.name)?'Could not start the microphone. Check permissions or type the sales pitch.':e.message);
+      if(mine===callNumber) finished(['NotAllowedError','NotFoundError'].includes(e.name)?'Allow the microphone in your browser settings, then start the call again.':e.message);
     }
   });
   modal('Practise this call',status,talk,go);
@@ -795,5 +814,9 @@ window.addEventListener('pagehide',()=>{
 window.speechSynthesis?.getVoices();
 if(bundled) loadExample('loan');
 // The hosted site starts with Sarvam on. Nothing is sent until the visitor selects a button.
-else fetch('/api/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(info=>{configured=info.configured===true;canCall=info.canCall===true;if(configured && info.startLive===true) setLive(true);})
-  .catch(()=>{}).finally(()=>loadExample('loan'));
+else {
+  const use=info=>{configured=info.configured===true;canCall=info.canCall===true;if(configured && info.startLive===true) setLive(true);};
+  status().then(info=>{use(info);loadExample('loan');})
+    .catch(()=>{loadExample('loan');return awake().then(info=>{use(info);if(!dirty) loadExample('loan');});})
+    .catch(()=>{});
+}

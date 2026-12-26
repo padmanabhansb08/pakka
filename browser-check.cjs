@@ -119,6 +119,87 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
       passed++;console.log('PASS phone: the report moves above the inputs and typing stays put');
     } catch(e) {failed++;console.log('FAIL phone: report order\n',e.message.slice(0,300));}
     await phone.close();
+
+    // What a visitor meets when something goes wrong. Each says what to do next, in one
+    // sentence, and what was typed stays.
+    const typed=['There is no processing fee at all.','A processing fee of ₹2,000 is deducted upfront.'];
+    const failing=async(title,run,setup)=>{
+      const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      await context.route('**/api/status',r=>r.fulfill({json:{configured:true,startLive:true}}));
+      if(setup) await context.addInitScript(setup);
+      const page=await context.newPage(), errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      try {
+        await page.goto('http://127.0.0.1:'+live.address().port);await page.locator('.result').first().waitFor();
+        await page.fill('#pitch',typed[0]);await page.fill('#terms',typed[1]);
+        await run(page,context);
+        assert.deepEqual([await page.inputValue('#pitch'),await page.inputValue('#terms')],typed,'the typed text is kept');
+        assert.deepEqual(errors,[]);
+        passed++;console.log('PASS failure:',title);
+      } catch(e) {failed++;console.log('FAIL failure:',title,'\n',e.message.slice(0,300));}
+      await context.close();
+    };
+    const says=(page,words)=>page.waitForFunction(words=>new RegExp(words).test(document.getElementById('notice').textContent),words,{timeout:8000})
+      .catch(async()=>{throw Error('the notice says: '+await page.textContent('#notice'));});
+    const check=page=>page.click('#check');
+    await failing('no network',async(page,context)=>{
+      await context.setOffline(true);await check(page);
+      await says(page,'^Could not reach the server, so check your connection');
+    });
+    await failing('too many requests',async page=>{
+      await page.route('**/api/check',r=>r.fulfill({status:429,json:{error:'Too many requests from you, so wait a few minutes and try again.'}}));
+      await check(page);await says(page,'wait a few minutes');
+    });
+    await failing('a host error page while restarting',async page=>{
+      await page.route('**/api/check',r=>r.fulfill({status:502,contentType:'text/html',body:'<h1>Bad gateway</h1>'}));
+      await check(page);await says(page,'restarting, so wait half a minute');
+    });
+    await failing('a sleeping server is woken, and the check is sent once',async page=>{
+      let asked=0,sent=0;
+      await page.route('**/api/status',r=>++asked<3?r.abort():r.fulfill({json:{configured:true,startLive:true}}));
+      await page.route('**/api/check',r=>{sent++;return r.fulfill({json:[{claim:typed[0].slice(0,-1),verdict:'contradicted',line:1,quote:typed[1]}]});});
+      await check(page);
+      await page.locator('#waking').waitFor({state:'visible',timeout:5000});
+      assert.equal(await page.textContent('#waking'),'Starting up, about 30 seconds');
+      assert.equal(sent,0);
+      await page.locator('.result.contradicted').waitFor({timeout:15000});
+      assert.equal(sent,1);assert.ok(!await page.isVisible('#waking'));
+    });
+    await failing('a failed check keeps the report on screen',async page=>{
+      await page.selectOption('#example','loan');await page.click('#dialog button.black');await page.locator('#loanCost').waitFor();
+      await page.route('**/api/check',r=>r.fulfill({status:502,json:{error:'Sarvam returned 503 on completions, so try again in a minute; nothing you typed was lost.'}}));
+      await check(page);await says(page,'try again in a minute');
+      assert.ok(await page.isVisible('#loanCost'));assert.equal(await page.locator('.result').count(),3);
+      await page.fill('#pitch',typed[0]);await page.fill('#terms',typed[1]);
+    });
+    await failing('a microphone that is refused',async page=>{
+      await page.click('#record');await page.click('#dialog button.black');
+      await says(page,'^Allow the microphone in your browser settings');
+    },()=>{navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('no','NotAllowedError'));});
+    await failing('an empty recording is not sent',async page=>{
+      let sent=0;
+      await page.route('**/api/transcribe',r=>{sent++;return r.fulfill({json:{text:''}});});
+      await page.click('#record');await page.click('#dialog button.black');
+      await page.locator('#record.recording').waitFor();await page.click('#record');
+      await says(page,'^Nothing was recorded, so record again');
+      assert.equal(sent,0);
+    },()=>{
+      navigator.mediaDevices.getUserMedia=async()=>new MediaStream();
+      window.MediaRecorder=class {static isTypeSupported(){return true;} start(){this.state='recording';} stop(){this.state='inactive';this.onstop();}};
+    });
+    await failing('an unreadable photo',async page=>{
+      await page.route('**/api/document',r=>r.fulfill({status:422,json:{error:'Some pages were unreadable, so take a sharper photo or paste the complete text.'}}));
+      await page.click('#upload');
+      await page.setInputFiles('#dialog input[type=file]',{name:'photo.png',mimeType:'image/png',buffer:Buffer.from('not a picture')});
+      await page.click('#dialog button.black');
+      await says(page,'sharper photo or paste');
+      assert.equal(await page.textContent('#retryButton'),'Try the file again');
+    });
+    await failing('a practice call that is not set up stays hidden',async page=>{
+      await page.selectOption('#example','loan');await page.click('#dialog button.black');await page.locator('#writing').waitFor();
+      assert.ok(!await page.isVisible('#practise'));
+      await page.fill('#pitch',typed[0]);await page.fill('#terms',typed[1]);
+    });
     live.close();
   } finally {await browser.close();server.close();}
   console.log(passed+' passed, '+failed+' failed');

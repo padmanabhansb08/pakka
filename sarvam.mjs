@@ -74,7 +74,7 @@ function pickedRow(answer, rows) {
 // A silent or very long recording gives a transcript that cannot be used.
 function heard(transcript) {
   const text = typeof transcript === 'string' ? transcript.trim() : '';
-  if (!text) throw new Problem('Nothing clear was heard. Record again, closer to the microphone, or type the pitch.', 422);
+  if (!text) throw new Problem('Nothing clear was heard, so record again closer to the microphone, or type the pitch.', 422);
   if (text.length > limits.pitch) throw new Problem('The recording holds too much to check at once. Record a shorter pitch.', 422);
   return text;
 }
@@ -189,7 +189,7 @@ export function decide(item, answer) {
 export function readPages(result) {
   const doc = result?.documents?.[0];
   const pages = doc?.pages;
-  const fail = () => { throw new Problem('Some pages were unreadable. Try a clearer document or paste the complete text.', 422); };
+  const fail = () => { throw new Problem('Some pages were unreadable, so take a sharper photo or paste the complete text.', 422); };
   // Sarvam documents a lowercase text status on every page. Anything else is unverified.
   if (result?.status !== 'completed' || result.documents?.length !== 1 || doc?.partial || result.usage?.pages_failed ||
       (doc?.status !== undefined && doc.status !== 'completed') ||
@@ -230,13 +230,13 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       }
       if (!response.ok) {
         if ([401,403].includes(response.status)) throw new Problem('Sarvam rejected the key. Demo mode still works. If this is your server, check .env and restart.', 502);
-        if (response.status === 429) throw new Problem('Sarvam rate limit reached. Wait a minute before trying again.', 429);
-        throw new Problem('Sarvam returned ' + response.status + ' on ' + path.split('/').at(-1) + '. Nothing you entered was lost. Try again in a minute.', 502);
+        if (response.status === 429) throw new Problem('Sarvam rate limit reached, so wait a minute and try again.', 429);
+        throw new Problem('Sarvam returned ' + response.status + ' on ' + path.split('/').at(-1) + ', so try again in a minute; nothing you typed was lost.', 502);
       }
       return response.status === 204 ? {} : await response.json();
     } catch (err) {
       if (err instanceof Problem) throw err;
-      throw new Problem('Could not reach Sarvam or read its response. No result was assumed. Try again in a moment.', 502);
+      throw new Problem('Could not reach Sarvam, so try again in a moment; no result was assumed.', 502);
     }
   }
   // Terms read from a photo can carry a misread amount, which would make a promise look contradicted
@@ -267,7 +267,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     const terms = data.terms;
     const photo = data.photo || '';
     if (photo && (typeof photo !== 'string' || photo.length > PHOTO_CHARS || !PHOTO.test(photo)))
-      throw new Problem('The photo could not be read. Upload it again.');
+      throw new Problem('The photo could not be read, so upload it again.');
     const lines = linesOf(terms);
     const list = async piece => {
       const response = await api('/v2/chat/completions', {
@@ -361,7 +361,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       const poll = await api(base+'/status');
       if (poll.status === 'completed') return {text:readPages(await api(base+'/results'))};
       if (['partially_completed','rejected','failed','cancelled'].includes(poll.status))
-        throw new Problem('Document AI did not read the entire document. Please paste the text or try a clearer scan.',422);
+        throw new Problem('Document AI did not read the whole document, so take a sharper photo or paste the text.',422);
     }
     throw new Problem('Reading took too long, and the file was not sent again. Try once more in a few minutes, or paste the text.',504);
   }

@@ -134,6 +134,7 @@ output{padding:15px;background:var(--bg);border-radius:9px}
 output.warning{display:block}
 output strong{display:block;font-size:19px;margin-top:4px}
 footer{padding:21px 0 30px;gap:20px}
+#waking{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;margin:0;padding:11px 18px;border-radius:22px;background:var(--ink);color:#fff;font-size:14px;width:max-content;max-width:92%;text-align:center}
 dialog{border:1px solid var(--border);border-radius:18px;padding:24px;width:min(460px,92%);color:var(--ink);box-shadow:0 20px 90px #2224}
 dialog::backdrop{background:#23241fc0}
 dialog p,dialog ol,dialog label{font-size:15px;line-height:1.5;margin:12px 0;color:#494a43}

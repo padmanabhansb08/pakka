@@ -52,8 +52,8 @@ function limiter({perVisitor, perDay, windowMs=10*60*1000, now=Date.now}) {
     if (today !== day) { day = today; used = 0; }
     for (const [id,times] of visitors) if (time - times.at(-1) >= windowMs) visitors.delete(id);
     const recent = (visitors.get(visitor) || []).filter(t => time - t < windowMs);
-    if (recent.length >= perVisitor) throw new Problem('Too many requests. Wait a few minutes and try again.',429);
-    if (used >= perDay) throw new Problem('This demo has reached its daily limit. Demo mode still works.',429);
+    if (recent.length >= perVisitor) throw new Problem('Too many requests from you, so wait a few minutes and try again.',429);
+    if (used >= perDay) throw new Problem('This demo has reached its daily limit, so switch to Demo mode or try again tomorrow.',429);
     used++;
     visitors.set(visitor,[...recent,time]);
   };
@@ -94,7 +94,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
       if (!key) throw new Problem('No API key configured. Add it to .env and restart.',503);
-      if (active >= slots) throw new Problem('A request is in progress. Try again shortly.',429);
+      if (active >= slots) throw new Problem('Another request is still running, so try again in a few seconds.',429);
       (id === 'dubbed' ? admitStatus : admit)(req.headers['cf-connecting-ip'] || req.socket.remoteAddress);
       active++;
       try {
