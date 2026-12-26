@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages, speechLanguage } from './public/core.mjs';
+import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages, voicedLanguages, speechLanguage } from './public/core.mjs';
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 import { read } from './amounts.mjs';
@@ -66,7 +66,8 @@ export function questionProblem(question, claim, pitch = claim) {
   if (question.length > 180 || !question.trim().endsWith('?')) return 'format';
   if (wordsOnly(question) === wordsOnly(claim)) return 'repeated';
   // A model can finish an Indian word in English letters, as in "ಪ್ರೊಸೆಸಿing".
-  if (garbled.test(question)) return 'garbled';
+  // A Bengali or Assamese word cannot break at a virama, as in "প্ৰক্-ৰিয়া".
+  if (garbled.test(question) || /\u09CD[-\u2010]/u.test(question)) return 'garbled';
   if (!sameTerms(question, claim)) return 'terms';
   return sameLanguage(question, claim, pitch) ? '' : 'language';
 }
@@ -430,7 +431,9 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
   }
   async function speak(data) {
     const text = validateText(data?.text,2500,'the summary');
-    const language = speechLanguages.includes(data.language) ? data.language : 'en-IN';
+    if (speechLanguages.includes(data.language) && !voicedLanguages.includes(data.language))
+      throw new Problem('Listen is not available for Assamese yet. Read the report below.');
+    const language = voicedLanguages.includes(data.language) ? data.language : 'en-IN';
     const response = await api('/text-to-speech',{text, language_code:language, model:'bulbul:v4-flash',
       ...(language==='en-IN' ? {speaker:'simran_en_customer'} : {}), output_audio_codec:'wav'});
     if (!response?.audios?.[0]) throw new Problem('Speech was unavailable. Read the report below.',502);

@@ -41,19 +41,32 @@ export const questions = {
 
 const scripts = { 'hi-IN':/\p{Script=Devanagari}/u, 'ta-IN':/\p{Script=Tamil}/u, 'te-IN':/\p{Script=Telugu}/u, 'bn-IN':/\p{Script=Bengali}/u,
   'kn-IN':/\p{Script=Kannada}/u, 'ml-IN':/\p{Script=Malayalam}/u, 'gu-IN':/\p{Script=Gujarati}/u, 'pa-IN':/\p{Script=Gurmukhi}/u, 'od-IN':/\p{Script=Oriya}/u };
-export const speechLanguages = ['en-IN', ...Object.keys(scripts), 'mr-IN'];
+export const speechLanguages = ['en-IN', ...Object.keys(scripts), 'mr-IN', 'as-IN'];
+// Bulbul has no Assamese voice, so an Assamese report is read on screen only.
+export const voicedLanguages = speechLanguages.filter(id => id !== 'as-IN');
 // Marathi shares Devanagari with Hindi. These words, and the letter ळ, tell it apart.
 const marathi = /ळ|(?<![\p{L}\p{M}])(?:आहे|आहेत|आणि|नाही)(?![\p{L}\p{M}])/u;
-const scriptOf = id => scripts[id === 'mr-IN' ? 'hi-IN' : id];
+// Assamese shares the Bengali script. The letters ৰ and ৱ, and these words, tell it apart.
+const assamese = /[ৰৱ]|(?<![\p{L}\p{M}])(?:নালাগে|নহ(?:\u09DF|\u09AF\u09BC))(?![\p{L}\p{M}])/u;
+const sharedScript = { 'mr-IN':'hi-IN', 'as-IN':'bn-IN' };
+const scriptOf = id => scripts[sharedScript[id] || id];
 // Use an Indian-language voice only when every promise is written in that script.
 export function speechLanguage(claims) {
   const found = Object.keys(scripts).find(id => claims.length && claims.every(claim => scripts[id].test(claim))) || 'en-IN';
+  if (found === 'bn-IN' && claims.some(claim => assamese.test(claim))) return 'as-IN';
   return found === 'hi-IN' && claims.some(claim => marathi.test(claim)) ? 'mr-IN' : found;
+}
+
+// A short Assamese promise may have neither letter, so the rest of the pitch is asked too.
+export function claimLanguage(claim, pitch = claim) {
+  const own = speechLanguage([claim]);
+  return own === 'bn-IN' && assamese.test(pitch) ? 'as-IN' : own;
 }
 
 // The fallback question, in the language of the promise. A promise with no Indian script
 // of its own ("EMI ₹8,885") follows the pitch around it.
 export const reviewQuestions = {
+  'as-IN':'কোনটো দফাত এই প্ৰতিশ্ৰুতি আৰু ইয়াৰ চৰ্তসমূহ উল্লেখ আছে?',
   'hi-IN':'यह वादा और इसकी शर्तें किस खंड में लिखी हैं?', 'ta-IN':'இந்த வாக்குறுதி எந்தப் பிரிவில் உள்ளது?',
   'te-IN':'ఈ హామీ, దాని షరతులు ఏ నిబంధనలో ఉన్నాయి?', 'bn-IN':'এই প্রতিশ্রুতি ও তার শর্তগুলি কোন ধারায় আছে?',
   'kn-IN':'ಈ ಭರವಸೆ ಮತ್ತು ಅದರ ಷರತ್ತುಗಳು ದಾಖಲೆಯ ಯಾವ ಭಾಗದಲ್ಲಿವೆ?', 'ml-IN':'ഈ വാഗ്ദാനവും അതിന്റെ വ്യവസ്ഥകളും രേഖയുടെ ഏത് ഭാഗത്താണ്?',
@@ -61,7 +74,7 @@ export const reviewQuestions = {
   'od-IN':'ଏହି ପ୍ରତିଶ୍ରୁତି ଓ ଏହାର ସର୍ତ୍ତଗୁଡ଼ିକ କେଉଁ ଧାରାରେ ଅଛି?', 'mr-IN':'हे आश्वासन आणि त्याच्या अटी कोणत्या कलमात आहेत?'
 };
 function languageOf(claim, pitch) {
-  const own = speechLanguage([claim]);
+  const own = claimLanguage(claim, pitch);
   if (own !== 'en-IN') return own;
   const latin = (pitch.match(/\p{Script=Latin}/gu) || []).length, letters = (pitch.match(/\p{L}/gu) || []).length;
   return latin * 2 < letters ? speechLanguage([pitch]) : own;
@@ -109,6 +122,7 @@ const letters = {
   'te-IN':{ start:'నమస్తే. సంతకం చేసే ముందు, దయచేసి ఈ విషయాలను రాతపూర్వకంగా నిర్ధారించండి:', said:'మీరు చెప్పింది', says:'పత్రంలో ఉన్నది', page:'పేజీ', line:'లైన్',
     contradicted:'వీటిలో ఏది సరైనది?', missing:'ఇది నాకు పత్రంలో కనిపించలేదు. ఎక్కడ రాసి ఉందో చూపించండి, లేదా రాతపూర్వకంగా నిర్ధారించండి.',
     review:'పత్రంలో ఇది నాకు స్పష్టంగా లేదు. దయచేసి రాతపూర్వకంగా వివరించండి.', end:'మీ రాతపూర్వక సమాధానం తర్వాతే నిర్ణయం తీసుకుంటాను. ధన్యవాదాలు.' },
+  'as-IN':{ start:'নমস্কাৰ। মই চহী কৰাৰ আগতে, অনুগ্ৰহ কৰি এই বিষয়বোৰ লিখিতভাৱে নিশ্চিত কৰক:', said:'আপুনি কৈছিল', says:'নথিপত্ৰখনত কোৱা হৈছে', page:'পৃষ্ঠা', line:'শাৰী', contradicted:'কোনটো শুদ্ধ?', missing:'মই এইটো নথিপত্ৰত বিচাৰি পোৱা নাই। অনুগ্ৰহ কৰি মোক দেখুৱাওক ই ক\'ত লিখা আছে, অথবা লিখিতভাৱে নিশ্চিত কৰক।', review:'এইটো মোৰ বাবে নথিপত্ৰখনত স্পষ্ট নহয়। অনুগ্ৰহ কৰি ইয়াক লিখিতভাৱে বুজাই দিয়ক।', end:'আপোনাৰ লিখিত উত্তৰ পোৱাৰ পিছত মই সিদ্ধান্ত ল\'ম। ধন্যবাদ।' },
   'bn-IN':{ start:'নমস্কার। স্বাক্ষর করার আগে, অনুগ্রহ করে এই বিষয়গুলি লিখিতভাবে নিশ্চিত করুন:', said:'আপনি বলেছিলেন', says:'দলিল বলে', page:'পৃষ্ঠা', line:'পংক্তি', contradicted:'কোনটি সঠিক?', missing:'আমি নথিতে এটি খুঁজে পাইনি। অনুগ্রহ করে আমাকে দেখান যে এটি কোথায় লেখা আছে, অথবা লিখিতভাবে নিশ্চিত করুন।', review:'আমি এই নথিতে এটি স্পষ্ট বুঝতে পারছি না। অনুগ্রহপূর্বক লিখিত আকারে ব্যাখ্যা করুন।', end:'আপনার লিখিত উত্তর পেলে আমি সিদ্ধান্ত নিচ্ছি। ধন্যবাদ।' },
   'mr-IN':{ start:'नमस्कार. मी सहमती देण्यापूर्वी, कृपया या मुद्द्यांची लेखी पुष्टी करा:', said:'तुम्ही म्हणालात', says:'दस्तऐवज म्हणतो', page:'पृष्ठ', line:'ओळी', contradicted:'कोणते योग्य आहे?', missing:'मला हे दस्तऐवजात सापडले नाही. ते कुठे लिहिले आहे ते कृपया मला दाखवा, किंवा लेखी स्वरूपात त्याची पुष्टी करा.', review:'मला या दस्तऐवजात ते स्पष्ट नाही. कृपया ते लेखी स्वरूपात स्पष्ट करा.', end:'तुमचा लेखी प्रतिसाद मिळाल्यावर मी निर्णय घेईन. धन्यवाद.' },
   'gu-IN':{ start:'નમસ્કાર. હસ્તાક્ષર કરતા પહેલા, કૃપા કરીને આ મુદ્દાઓને લેખિતમાં પુષ્ટિ કરો:', said:'તમે કહ્યું', says:'દસ્તાવેજ કહે છે', page:'પાનું', line:'પંક્તિ', contradicted:'કયું સાચું છે?', missing:'મને આ દસ્તાવેજમાં મળ્યું નહીં. મહેરબાની કરીને મને તે ક્યાં લખાયેલું છે તે બતાવો, અથવા લેખિતમાં તેની પુષ્ટિ કરો.', review:'મને આ દસ્તાવેજમાં સ્પષ્ટ નથી. મહેરબાની કરીને તેને લેખિતમાં સમજાવો.', end:'તમારો લેખિત જવાબ મળ્યા બાદ હું નિર્ણય લઈશ. આભાર.' },
@@ -208,8 +222,8 @@ const complete = new RegExp('(?:\\p{N}%?|' + [
   'கிடையாது','இல்லை','உண்டு','உள்ளது','ஆகும்','கிடைக்கும்','தேவையில்லை','லாம்','இலவசம்',
   'లేదు','ఉంది','ఉంటుంది','తుంది','వచ్చు','ఉచితం','আছে','নেই','হবে','পাবেন','ಇಲ್ಲ','ಇದೆ','ತ್ತದೆ','ഇല്ല','ഉണ്ട്','ആണ്','ലഭിക്കും',
   'છે','નથી','મળશે','ਹੈ','ਹਨ','ਨਹੀਂ','ਮਿਲੇਗਾ','ਮਿਲੇਗੀ','ଅଛି','ନାହିଁ','ମିଳିବ'].join('|') + ')$', 'u');
-const limiting = /सिर्फ|सिर्फ\u093c|केवल|पहले|पहली|लिए|अगर|यदि|बशर्ते|लेकिन|मगर|शर्त|மட்டும|முதல்|ஆனால்|நிபந்தனை|இருந்தால்|பிறகு|మాత్రమే|మొదటి|కానీ|అయితే|షరతు|শুধু|প্রথম|যদি|ಮಾತ್ರ|ಮೊದಲ|മാത്രം|ആദ്യ|ફક્ત|માત્ર|પ્રથમ|ਸਿਰਫ|ਪਹਿਲ|କେବଳ|ପ୍ରଥମ/u;
-const attached = /^(?:नहीं|न|प्रति|हर|இல்லை|கிடையாது|లేదు|নেই|না|ಇಲ್ಲ|ഇല്ല|નથી|ਨਹੀਂ|ନାହିଁ)(?![\p{L}\p{M}])/u;
+const limiting = /सिर्फ|सिर्फ\u093c|केवल|पहले|पहली|लिए|अगर|यदि|बशर्ते|लेकिन|मगर|शर्त|மட்டும|முதல்|ஆனால்|நிபந்தனை|இருந்தால்|பிறகு|మాత్రమే|మొదటి|కానీ|అయితే|షరతు|শুধু|প্রথম|যদি|ಮಾತ್ರ|ಮೊದಲ|മാത്രം|ആദ്യ|ફક્ત|માત્ર|પ્રથમ|ਸਿਰਫ|ਪਹਿਲ|କେବଳ|ପ୍ରଥମ|কেৱল|মাথোন|প্ৰথম|কিন্তু|চৰ্ত/u;
+const attached = /^(?:नहीं|न|प्रति|हर|இல்லை|கிடையாது|లేదు|নেই|না|ಇಲ್ಲ|ഇല്ല|નથી|ਨਹੀਂ|ନାହିଁ|নাই|নালাগে)(?![\p{L}\p{M}])/u;
 function separateLines(before, after) {
   const next = after.trim().split(/[\n;।]|[.!?](?=\s|$)/u)[0].trim();
   return complete.test(before.trim()) && complete.test(next) && /\s/.test(next) && !attached.test(next) &&
