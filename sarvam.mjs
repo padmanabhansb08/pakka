@@ -4,6 +4,7 @@ import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 import { read } from './amounts.mjs';
 import { asker } from './ask.mjs';
+import { caller } from './voice.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -216,7 +217,7 @@ export function readPages(result) {
   return text;
 }
 
-export function sarvam(key, send = fetch, delay = wait) {
+export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
   // once: the request is never repeated, because Sarvam would bill it again.
   async function api(path, data, {once = false, method} = {}) {
     if (!key) throw new Problem('Sarvam is not connected. Add the key to .env and restart.', 503);
@@ -509,5 +510,6 @@ export function sarvam(key, send = fetch, delay = wait) {
     return {done:true, audio:Buffer.from(await file.arrayBuffer()).toString('base64')};
   }
   const ask = asker({key, send, Problem, linesOf, validateText, limits, addsNoAmount, speechLanguage});
-  return {check, document, transcribe, speak, translate, explain, dub, dubbed, ask};
+  const practice = caller({voice, key, send, Problem});
+  return {check, document, transcribe, speak, translate, explain, dub, dubbed, ask, call:practice.call, canCall:practice.ready};
 }

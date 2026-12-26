@@ -140,6 +140,7 @@ dialog a{color:#ab3918}
 dialog label{display:block}
 dialog select,dialog input[type=file]{max-width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;margin:8px 0;display:block}
 dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
+.talk{max-height:240px;overflow:auto}.talk p{margin:8px 0;padding:9px 12px;border-radius:10px;background:var(--bg);font-size:14.5px;overflow-wrap:anywhere}.talk p.user{background:#fdebe6}.talk strong{display:block;font-size:12px;color:var(--sub)}.talk:empty{display:none}
 .recording{color:#bc391b;background:#ffede7}
 .dubBox{margin:8px 0 4px}.dubBox div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.dubBox select{padding:4px 6px;border-radius:8px}.dubBox audio{width:100%;margin-top:6px}
 @media (max-width:1050px){

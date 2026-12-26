@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { sarvam, Problem } from './sarvam.mjs';
+import { voiceFrom } from './voice.mjs';
 
 const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/app.mjs','app.mjs'],
   ['/core.mjs','core.mjs'], ['/style.css','style.css'],
-  ['/loan.mjs','loan.mjs'], ['/i18n.mjs','i18n.mjs'], ['/amounts.mjs','../amounts.mjs']]);
+  ['/loan.mjs','loan.mjs'], ['/i18n.mjs','i18n.mjs'], ['/call.mjs','call.mjs'], ['/mic.js','mic.js'], ['/amounts.mjs','../amounts.mjs']]);
 const formats = {
   document: { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png' },
   transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' },
@@ -71,7 +72,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       res.end(JSON.stringify(obj));
     };
     res.setHeader('Cache-Control','no-store');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob: data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'"+(service.canCall?' wss://*.sarvam.ai':'')+"; media-src 'self' blob: data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Permissions-Policy','microphone=(self),camera=()');
@@ -82,13 +83,13 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       if (req.method === 'GET' && assets.has(path)) {
         const file = assets.get(path);
         const body = await readFile(new URL('./public/'+file,import.meta.url));
-        const type = file.endsWith('mjs') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html';
+        const type = /\.m?js$/.test(file) ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html';
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
         return res.end(body);
       }
       if (req.method === 'GET' && path === '/demo.mp4') return await video(req,res);
-      if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {})});
-      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed|ask)$/.exec(path)?.[1];
+      if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {}),...(key && service.canCall ? {canCall:true} : {})});
+      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed|ask|call)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
       if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
@@ -125,7 +126,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT || 4173);
   const key = process.env.SARVAM_API_KEY?.trim();
   const publicHost = process.env.PUBLIC_HOST || process.env.RENDER_EXTERNAL_HOSTNAME || '';
-  const server = makeServer(key,undefined,{publicHost});
+  const server = makeServer(key,sarvam(key,undefined,undefined,{voice:voiceFrom(process.env)}),{publicHost});
   if (publicHost) server.requestTimeout = 60000;
   server.listen(port,publicHost?'0.0.0.0':'127.0.0.1',() => console.log('Bareeki at '+(publicHost?'https://'+publicHost:'http://127.0.0.1:'+server.address().port)+'  |  '+(key?'Key configured':'Local demo')));
 }
