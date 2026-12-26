@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords, voicedLanguages, claimLanguage } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
@@ -121,7 +121,7 @@ $('help').onclick=about;
 // The cited line in the customer's language, on request. A Hindi pitch is often checked against
 // an English document that the customer cannot read.
 function translation(item) {
-  const own=speechLanguage([item.claim]), to=own==='en-IN'?voices[lang()]:own;
+  const own=claimLanguage(item.claim,report.map(x=>x.claim).join(' ')), to=own==='en-IN'?voices[lang()]:own;
   if(!live || item.quote.length>2000 || speechLanguage([item.quote])===to) return null;
   const box=node('div','translation');
   const done=()=>{
@@ -131,7 +131,8 @@ function translation(item) {
     box.replaceChildren(text,node('small','','Machine translation by Sarvam. The original line above is the evidence.'));
   };
   if(item.translated?.to===to) {done();return box;}
-  const name=node('span','',new Intl.DisplayNames([to.replace('od-','or-')],{type:'language'}).of(to.replace('od-','or-').slice(0,2)));
+  // Browsers carry no Assamese names, so that one is written out.
+  const name=node('span','',to==='as-IN'?'অসমীয়া':new Intl.DisplayNames([to.replace('od-','or-')],{type:'language'}).of(to.replace('od-','or-').slice(0,2)));
   name.translate=false;
   const note=node('p','detailNote');
   const ask=button('','mini',async ()=>{
@@ -148,7 +149,7 @@ function translation(item) {
   return box;
 }
 function explanation(item) {
-  const own=speechLanguage([item.claim]), to=own==='en-IN'?voices[lang()]:own;
+  const own=claimLanguage(item.claim,report.map(x=>x.claim).join(' ')), to=own==='en-IN'?voices[lang()]:own;
   if(!live || item.quote.length>2000) return null;
   const box=node('div','translation');
   const done=()=>{
@@ -661,6 +662,7 @@ function stopAudio() {
 $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
+  if (!voicedLanguages.includes(language)) return notify('Listen is not available for Assamese yet. Read the report below.');
   const spoken=spokenWords[language] || spokenWords['en-IN'];
   const cost=loanStory($('terms').value,language).story;
   const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
