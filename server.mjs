@@ -104,7 +104,8 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
           return json(200,await service[id](file,req.headers['x-pakka-language'],Number(req.headers['x-pakka-seconds'])||0));
         }
         if (mime !== 'application/json') throw new Problem('Expected JSON.',415);
-        const raw = await bodyOf(req,128*1024);
+        // A check can carry a photo of the terms.
+        const raw = await bodyOf(req,id === 'check' ? 3*1024*1024 : 128*1024);
         let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
         return json(200,await service[id](data));

@@ -56,6 +56,7 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Document AI | Reads a photo or PDF of the terms, including tables |
 | Sarvam 105B | Lists each promise and suggests a question for the agent |
 | Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
+| Clef | Second judge. A contradiction is shown only if it agrees, and it checks amounts against a photo |
 | Bulbul v4 Flash | Reads the report aloud |
 | Sarvam Translate | Reads a quoted line in your language, on request |
 
@@ -68,7 +69,11 @@ flowchart TB
     C --> R[Sarvam Prism picks a verdict and a line]
     O --> R
     R --> G{Confident, with a matching line?}
-    G -->|yes| K[Report with the exact line]
+    G -->|yes| X{Contradicted?}
+    X -->|no| K[Report with the exact line]
+    X -->|yes| J{Clef agrees?}
+    J -->|yes| K
+    J -->|no| N
     G -->|no| N[Needs review]
     K --> T[Sarvam Translate reads a quoted line, on request]
     K --> W[Message asking the agent to confirm in writing]
@@ -81,10 +86,12 @@ flowchart TB
 
 | Check | Result |
 | --- | --- |
-| 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
+| 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 55 correct, 3 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 145 passing |
+| Project tests, offline | 152 passing |
+
+Before Clef was added as a second judge, the same 58 gave 57 correct, 1 sent to review and 0 wrong. There was no wrong verdict for Clef to catch, and it sent one true contradiction to review: "There is no penalty for closing early" against a foreclosure charge. The other extra review came from Prism scoring just under its threshold on that run.
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
@@ -132,6 +139,7 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 | Upload a scan | [Document AI Parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse) | One PNG, JPEG or PDF up to 8 MB |
 | Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch, to list its promises and suggest questions |
 | Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
+| Check promises | [Clef](https://docs.sarvam.ai/api/token-factory/models/clef) | Contradicted promises, all supplied terms and, if the terms came from a photo, a smaller copy of it |
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
 | Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
 
@@ -139,7 +147,7 @@ Text imports use your browser. Checks are limited to 5,000 pitch characters and 
 
 ## How evidence works
 
-Sarvam 105B lists the promises. In testing it sometimes changed an amount while copying or returned cut-off output, so its text is never trusted: unless a promise is an exact copy of the whole sentence, the original sentence is checked instead. Even one dropped word, such as "no", could reverse it. A sentence is split only when English promises joined by commas or "and" can each stand alone. Suggested questions that repeat the promise, have no words, switch language, or change an amount, sign, currency, scale (lakh, crore), unit or period (month, year) are replaced. Each amount must also stay with its own subject, period, condition and customer group: from "The processing fee is ₹500 and insurance is free", a question may not ask whether the insurance is ₹500 or the fee is zero. Words that change what an amount means must survive too: "not", "non-refundable", "plus GST", "for each missed payment" and "total" may not be reversed, dropped or added. When Bareeki cannot tie an amount to a subject, it does not use the question. Rejected questions are replaced with a neutral one in the language of the pitch. Amounts are compared by value, so "₹5k" matches "₹5,000" and "12 months" matches "one year". Ambiguous forms such as "₹5m" must match as written. A line break, semicolon or full stop does not separate a promise from a fragment that limits it, such as "Limited to the first month". Lines become separate promises only when each reads as a complete statement; otherwise they are checked together. These are wording rules, not full grammar, so unusual phrasing can still be split or joined wrongly. Prism then compares each promise with the whole document and picks a verdict and a line number. Documents over 200 lines are searched in groups. If several groups offer a line but the final choice rejects them all, the promise goes to review. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers, line choices below 0.5 and verdicts below 0.85 trigger review. Prism does not see neighbouring sentences, so a condition stated in a separate sentence is judged on its own. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
+Sarvam 105B lists the promises. In testing it sometimes changed an amount while copying or returned cut-off output, so its text is never trusted: unless a promise is an exact copy of the whole sentence, the original sentence is checked instead. Even one dropped word, such as "no", could reverse it. A sentence is split only when English promises joined by commas or "and" can each stand alone. Suggested questions that repeat the promise, have no words, switch language, or change an amount, sign, currency, scale (lakh, crore), unit or period (month, year) are replaced. Each amount must also stay with its own subject, period, condition and customer group: from "The processing fee is ₹500 and insurance is free", a question may not ask whether the insurance is ₹500 or the fee is zero. Words that change what an amount means must survive too: "not", "non-refundable", "plus GST", "for each missed payment" and "total" may not be reversed, dropped or added. When Bareeki cannot tie an amount to a subject, it does not use the question. Rejected questions are replaced with a neutral one in the language of the pitch. Amounts are compared by value, so "₹5k" matches "₹5,000" and "12 months" matches "one year". Ambiguous forms such as "₹5m" must match as written. A line break, semicolon or full stop does not separate a promise from a fragment that limits it, such as "Limited to the first month". Lines become separate promises only when each reads as a complete statement; otherwise they are checked together. These are wording rules, not full grammar, so unusual phrasing can still be split or joined wrongly. Prism then compares each promise with the whole document and picks a verdict and a line number. Documents over 200 lines are searched in groups. If several groups offer a line but the final choice rejects them all, the promise goes to review. The server copies the original line into the report. Claims must appear in the pitch. Differences in quote marks, dashes, spacing or letter case are accepted, and the report shows the original wording. Changed words or amounts, and cut-off numbers, are not. Invalid or missing evidence, inconsistent answers, line choices below 0.5 and verdicts below 0.85 trigger review. Prism does not see neighbouring sentences, so a condition stated in a separate sentence is judged on its own. A contradiction is then put to Clef, a different model, with the same document and choices. It is shown only if Clef's top choice is also contradicted, with at least half its probability. For terms read from a photo, Clef also gets the photo and is asked whether it shows the same amounts as the cited line, so that an OCR misread does not become an accusation. It must give that at least 0.85. If Clef disagrees or fails, the promise goes to review and the report says why. A missing verdict requires no citation. It means no match was found in the supplied excerpt. It says nothing about omitted pages. The threshold is an initial heuristic. A displayed probability represents Prism's preference among four choices, not the probability that the salesperson is telling the truth.
 
 A scan is accepted only if the job, and every page, has the status `completed` that [Sarvam documents](https://docs.sarvam.ai/doc-ai/parse/response-format). A missing or malformed status is rejected. Scanned tables are converted to one line per row, with cells separated by `|`, so a single fee or EMI row can be cited. Merged cells are repeated on each row they cover. OCR may misread numbers or tables. Multiple clauses can interact. A model can miss part of a sentence, select the wrong passage or be influenced by instructions inside the text. Generated follow-up questions can also be wrong. Verify the original. This is a document-reading aid and does not recommend products or establish legal rights.
 
@@ -151,7 +159,7 @@ The calculator uses principal less the upfront deduction as the initial inflow. 
 - `npm run demo` produces `artifacts/Bareeki.html`, a single-file offline build. It contains no server or secret. Open the HTML in a browser.
 - `node association-check.mjs` tests random subjects, amounts, languages and conditions, and counts wrong pairings accepted and right ones refused.
 - `node browser-check.cjs` checks the calculator warning and line breaks in the web app and the offline build. It needs Playwright and Chrome, which this project does not install.
-- `npm run evaluate` is optional and **uses live credits**. It sends only the 16 fictional documents in `cases.mjs`, about 33 calls, and compares 58 hand-labelled promises by verdict and cited line. It fails on a wrong, omitted or extra finding or an unchecked document. Results sent to review are counted separately, along with citations, altered text, follow-up questions, fallbacks and response times. Add `--questions` to list every question. Use `npm run evaluate -- tuning` while changing prompts or thresholds, and `held-out` only to confirm a finished change. This is a small synthetic check, not a real-world accuracy benchmark.
+- `npm run evaluate` is optional and **uses live credits**. It sends only the 16 fictional documents in `cases.mjs`, about 50 calls, and compares 58 hand-labelled promises by verdict and cited line. It fails on a wrong, omitted or extra finding or an unchecked document. Results sent to review are counted separately, along with citations, altered text, follow-up questions, fallbacks and response times. Add `--questions` to list every question. Use `npm run evaluate -- tuning` while changing prompts or thresholds, and `held-out` only to confirm a finished change. This is a small synthetic check, not a real-world accuracy benchmark.
 
 The project was first called Pakka?, so its links and some internal names still use that word.
 
