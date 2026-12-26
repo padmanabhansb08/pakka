@@ -1,6 +1,7 @@
 import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
+import { startCall } from './call.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
@@ -42,6 +43,7 @@ document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
 const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
 const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
 let configured = false, live = false, report = [], filter = 'all', loading = false;
+let canCall = false, endCall = null, callNumber = 0;
 let recorder = null, playback = null, dirty = false, sampleCost = [], unchecked = new Set(), current = 'custom', ran = '';
 const dialog = $('dialog');
 function button(title,cls,fn) {
@@ -110,7 +112,7 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text and Translate sends one quoted line. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate sends one quoted line and a practice call sends your voice. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
@@ -215,6 +217,7 @@ function show(items,note='') {
   const request=writtenRequest(items,$('terms').value);
   renderCost(true);
   $('writing').hidden=!request;
+  $('practise').hidden=!live || !canCall || !request;
   $('message').value=request;
   linkMessage();
   busy(false);
@@ -462,6 +465,54 @@ async function startRecording() {
     finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
   }
 }
+// The agent plays the salesperson. The customer practises asking for each point in writing.
+$('practise').onclick=()=>{
+  const status=node('p','detailNote','Your voice goes to a Sarvam voice agent that plays the salesperson. It gets the open promises and the lines they were checked against. Use a quiet place. The call ends after 3 minutes.');
+  status.setAttribute('role','status');
+  const talk=node('div','talk');
+  const go=button('Start the practice call','black',async ()=>{
+    if(endCall) return endCall();
+    // The number changes when the pop-up closes, so a call that is still connecting is dropped.
+    const mine=++callNumber;
+    let stream, timer, over=false;
+    const drop=()=>stream?.getTracks().forEach(t=>t.stop());
+    const finished=message=>{
+      over=true;clearTimeout(timer);endCall=null;
+      go.textContent='Start the practice call';go.disabled=false;
+      status.textContent=message||'Call ended. Your real message is ready to send.';
+    };
+    go.disabled=true;
+    status.textContent='Connecting…';
+    try {
+      stopAudio();
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+      if(mine!==callNumber) return drop();
+      const {url}=await api('call',{});
+      if(mine!==callNumber) return drop();
+      const points=report.filter(x=>x.verdict!=='supported').map((x,i)=>(i+1)+'. Promised: '+x.claim+(x.quote?' | Document: '+x.quote.trim():' | Document: nothing found')).join('\n').slice(0,3000);
+      const end=await startCall({url,variables:{open_points:points},stream,on:{
+        state:()=>{status.textContent='Connected. Ask the agent to put each point in writing.';},
+        said:(who,text)=>{
+          const line=node('p',who), words=node('span','',text);
+          words.translate=false;
+          line.append(node('strong','',who==='user'?'You':'Agent'),words);
+          talk.append(line);line.scrollIntoView({block:'nearest'});
+        },
+        ended:finished
+      }});
+      if(mine!==callNumber) return end();
+      if(over) return;
+      endCall=end;
+      go.textContent='End call';go.disabled=false;
+      timer=setTimeout(end,180000);
+    } catch(e) {
+      drop();
+      if(mine===callNumber) finished(['NotAllowedError','NotFoundError'].includes(e.name)?'Could not start the microphone. Check permissions or type the sales pitch.':e.message);
+    }
+  });
+  modal('Practise this call',status,talk,go);
+};
+dialog.addEventListener('close',()=>{callNumber++;endCall?.();});
 function stopAudio() {
   const player=playback;
   playback=null;
@@ -519,6 +570,7 @@ window.addEventListener('afterprint',()=>{
 $('print').onclick=()=>window.print();
 window.addEventListener('pagehide',()=>{
   stopAudio();
+  endCall?.();
   if(recorder) {
     recorder.onstop=null;
     recorder.stream.getTracks().forEach(t=>t.stop());
@@ -527,5 +579,5 @@ window.addEventListener('pagehide',()=>{
 window.speechSynthesis?.getVoices();
 if(bundled) loadExample('loan');
 // The hosted site starts with Sarvam on. Nothing is sent until the visitor selects a button.
-else fetch('/api/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(info=>{configured=info.configured===true;if(configured && info.startLive===true) setLive(true);})
+else fetch('/api/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(info=>{configured=info.configured===true;canCall=info.canCall===true;if(configured && info.startLive===true) setLive(true);})
   .catch(()=>{}).finally(()=>loadExample('loan'));

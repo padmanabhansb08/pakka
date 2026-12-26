@@ -3,6 +3,7 @@ import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, sp
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 import { read } from './amounts.mjs';
+import { caller } from './voice.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -154,7 +155,7 @@ export function readPages(result) {
   return text;
 }
 
-export function sarvam(key, send = fetch, delay = wait) {
+export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
   async function api(path, data) {
     if (!key) throw new Problem('Sarvam is not connected. Add the key to .env and restart.', 503);
     const headers = { 'api-subscription-key': key };
@@ -315,5 +316,6 @@ export function sarvam(key, send = fetch, delay = wait) {
       throw new Problem('The translation could not be trusted with the amounts, so it is not shown. Read the original line.', 502);
     return {text:out.trim()};
   }
-  return {check, document, transcribe, speak, translate};
+  const practice = caller({voice, key, send, Problem});
+  return {check, document, transcribe, speak, translate, call:practice.call, canCall:practice.ready};
 }
