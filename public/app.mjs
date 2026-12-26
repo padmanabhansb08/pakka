@@ -170,8 +170,10 @@ function renderItem(item,open) {
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
+  if (item.confirmed)
+    evidence.append(node('p','detailNote','Clef, the second judge, agreed.'));
   if (item.verdict==='review' && live)
-    evidence.append(node('p','detailNote','The evidence or model result could not be confirmed. Review the original wording.'));
+    evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
   const ask=node('div','ask');
   const line=node('span');
   line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
@@ -291,7 +293,25 @@ function showUnchecked() {
   $('costNote').firstElementChild.textContent=kept.length?'The written terms changed. Still using the '+kept.join(', ').replace(/, ([^,]*)$/,' and $1')+' you entered. Check against the new terms.':'';
 }
 $('pitch').oninput=updateInputs;
+// The photo the written terms were read from. Edits to the text keep it, so that a corrected
+// amount is still compared with the original.
+let termsPhoto='';
+// A smaller copy of a photo, small enough to send with a check.
+async function photoCopy(file) {
+  const image=await createImageBitmap(file);
+  const scale=Math.min(1,1800/Math.max(image.width,image.height));
+  const canvas=node('canvas');
+  canvas.width=Math.round(image.width*scale);
+  canvas.height=Math.round(image.height*scale);
+  const draw=canvas.getContext('2d');
+  draw.fillStyle='#fff';
+  draw.fillRect(0,0,canvas.width,canvas.height);
+  draw.drawImage(image,0,0,canvas.width,canvas.height);
+  image.close();
+  return canvas.toDataURL('image/jpeg',.85);
+}
 $('terms').oninput=()=>{
+  if (!$('terms').value.trim()) termsPhoto='';
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
   numbers(exampleFor($('terms').value)?.numbers,typedCost());
@@ -301,6 +321,7 @@ function loadExample(id) {
   current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
+  termsPhoto='';
   dirty=false;
   notify();
   checkLength();
@@ -336,9 +357,10 @@ $('check').onclick=async ()=>{
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
-    const items=live ? await api('check',{pitch,terms}) : localCheck(pitch,terms);
+    const items=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto}:{})}) : localCheck(pitch,terms);
     if(!items.length) throw Error('Type a complete promise to check.');
-    show(items,live?'Checked by Sarvam 105B and Sarvam Prism in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
+    const judges=items.some(item=>item.confirmed||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
+    show(items,live?'Checked by '+judges+' in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     $('reportTitle').focus({preventScroll:true});
     if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});
     else notify(live?'Check complete. Review each cited line.':'Local check complete. Open a promise to see the evidence.');
@@ -393,15 +415,17 @@ $('upload').onclick=()=>{
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       const text=txt?await file.text():(await api('document',file,language.value)).text;
       if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
       $('terms').value=text;
       $('terms').oninput();
+      termsPhoto=photo;
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
     } catch(e) {notify(e.message);}
     finally {busy(false);}
   });
   action.disabled=true;
   input.onchange=()=>action.disabled=!input.files.length;
-  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
+  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. A photo is also sent with each check, so its amounts can be compared. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
     'This replaces the written terms. Review the text before running a check.',input,...(live?[label]:[]),action,
     ...(!live?[button('Analysis settings','mini',modeDialog)]:[]));
 };
