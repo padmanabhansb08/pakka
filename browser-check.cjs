@@ -120,6 +120,22 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     } catch(e) {failed++;console.log('FAIL phone: report order\n',e.message.slice(0,300));}
     await phone.close();
 
+    // A first-time visitor on a phone can start their own check from the top, and finds the
+    // message to the agent before the extra question box.
+    const first=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await first.route('**/api/status',r=>r.fulfill({json:{configured:true,startLive:true}}));
+    await first.goto('http://127.0.0.1:'+live.address().port);await first.locator('.result').first().waitFor();
+    assert.ok((await first.locator('#own').boundingBox()).y<844);
+    assert.ok((await first.locator('#writing').boundingBox()).y<(await first.locator('#askBox').boundingBox()).y);
+    assert.ok(await first.evaluate(()=>{const m=document.getElementById('message');return m.scrollHeight<=m.clientHeight+2;}),'the message is shown whole');
+    assert.match(await first.textContent('#loanCost small'),/from lines 1, 2, 3\./);
+    await first.click('#own');
+    assert.equal(await first.inputValue('#pitch'),'');
+    assert.ok((await first.locator('#pitch').boundingBox()).y<600);
+    assert.ok(!await first.isVisible('#own'));
+    passed++;console.log('PASS phone: a first-time visitor can start their own check');
+    await first.close();
+
     // What a visitor meets when something goes wrong. Each says what to do next, in one
     // sentence, and what was typed stays.
     const typed=['There is no processing fee at all.','A processing fee of ₹2,000 is deducted upfront.'];

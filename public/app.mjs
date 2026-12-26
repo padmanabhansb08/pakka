@@ -68,7 +68,7 @@ function notify(message='') {
 }
 function busy(flag, text='') {
   loading=flag;
-  for (const id of ['example','reset','mode','pitch','terms','record','upload','check','speak','print','retryButton'])
+  for (const id of ['example','reset','own','mode','pitch','terms','record','upload','check','speak','print','retryButton'])
     $(id).disabled = flag || (['speak','print'].includes(id) && !report.length);
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
@@ -344,6 +344,7 @@ function show(items,note='',saved=false) {
   resetAsk(live && items.length);
   stopAudio();
   $('savedNote').hidden=!saved;
+  $('own').hidden=!items.length;
   report=items;
   ran=note;
   filter='all';
@@ -386,7 +387,7 @@ function renderCost(fill) {
   figures.append(figure('You receive',rupees.format(story.received)),figure('You repay',rupees.format(story.total)));
   const text=node('p','',story.summary);
   text.translate=false;
-  box.append(rates,figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
+  box.append(rates,figures,text,node('small','','Worked out by code from '+(story.lines.length>1?'lines ':'line ')+story.lines.join(', ')+'. Check them against the original.'));
   if(fill && !typedCost().length) numbers(story.numbers);
 }
 const lang=startLanguage($('lang'),()=>{renderCost(false);if(report.length)render();});
@@ -486,7 +487,8 @@ function switchExample(id) {
   } else loadExample(id);
 }
 $('example').onchange=e=>switchExample(e.target.value);
-$('reset').onclick=()=>switchExample('custom');
+// On a phone the inputs are far below a report.
+$('reset').onclick=$('own').onclick=()=>switchExample('custom');
 $('check').onclick=async ()=>{
   const pitch=$('pitch').value,terms=$('terms').value;
   if (!pitch.trim()||!terms.trim()) {
