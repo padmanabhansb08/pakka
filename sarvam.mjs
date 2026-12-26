@@ -3,6 +3,7 @@ import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, sp
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
 import { read } from './amounts.mjs';
+import { asker } from './ask.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -174,6 +175,12 @@ export function sameAmounts(text, explanation) {
   const set = value => new Set(figures(value).map(f => f.n + (f.percent ? '%' : '')));
   const before = set(text), after = set(explanation);
   return before.size === after.size && [...before].every(x => after.has(x));
+}
+
+// Every amount in an answer must be on the lines it cites.
+export function addsNoAmount(lines, answer) {
+  const have = new Set(figures(lines).map(f => f.n + (f.percent ? '%' : '')));
+  return figures(answer).every(f => have.has(f.n + (f.percent ? '%' : '')));
 }
 
 export function decide(item, answer) {
@@ -501,5 +508,6 @@ export function sarvam(key, send = fetch, delay = wait) {
     if (!file?.ok) throw new Problem('The dubbed audio could not be downloaded. Try again.', 502);
     return {done:true, audio:Buffer.from(await file.arrayBuffer()).toString('base64')};
   }
-  return {check, document, transcribe, speak, translate, explain, dub, dubbed};
+  const ask = asker({key, send, Problem, linesOf, validateText, limits, addsNoAmount, speechLanguage});
+  return {check, document, transcribe, speak, translate, explain, dub, dubbed, ask};
 }

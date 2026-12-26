@@ -58,6 +58,7 @@ textarea:focus,input[type=number]:focus{background:white;border-color:#f78561}
 .check b svg{width:21px;height:21px}
 .check b:last-child{margin-left:2px}
 .check:not(:disabled):hover{background:#d84319}
+#askBox{margin-top:18px;padding:20px 22px}#askBox[hidden]{display:none}#askBox h3{display:flex;align-items:center;gap:8px;font-size:17px;margin:0}#askBox h3 b{color:var(--accent)}#askBox h3 svg{width:20px;height:20px}#askBox>p{color:var(--sub);font-size:14px;line-height:1.5;margin:6px 0 12px}
 #writing{margin-top:18px;padding:20px 22px}#writing[hidden],#whatsapp[hidden]{display:none}#writing h3{display:flex;align-items:center;gap:8px;font-size:17px;margin:0}#writing h3 b{color:var(--accent)}#writing h3 svg{width:20px;height:20px}#writing p{color:var(--sub);font-size:14px;line-height:1.5;margin:6px 0 12px}#writing .actions{margin-top:12px;gap:10px;flex-wrap:wrap}#whatsapp{text-decoration:none;border-radius:10px;font-weight:700;font-size:14px}#copy{padding:11px 14px}#writing small{display:block;color:var(--sub);font-size:12.5px;margin-top:10px;line-height:1.45}
 .lengthNote{font-size:13px;line-height:1.45;margin-top:12px;padding:10px 12px;border-radius:9px;background:#fdebe6;color:#9c2f17}
 .privacy{font-size:12.5px;color:var(--sub);justify-content:center;margin-top:13px;gap:6px;text-align:center;line-height:1.45}
@@ -108,6 +109,7 @@ mark{background:#ffe28a;border-radius:3px;padding:0 1px;color:inherit}
 .detailNote,#reportNote,.calcBody p,.calcBody small,footer{font-size:13px;color:var(--sub);line-height:1.55}
 .detailNote{margin-top:10px}
 #savedNote{display:inline-block;margin:0 0 12px;padding:6px 11px;border:1px dashed currentColor;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}#savedNote[hidden]{display:none}
+.askRow{display:flex;gap:8px}.askRow input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid #ddd;font:inherit}#askAnswer p{line-height:1.6;overflow-wrap:anywhere}#askAnswer blockquote{margin:8px 0;overflow-wrap:anywhere}
 .translation{margin-top:10px}.translation p{line-height:1.6;overflow-wrap:anywhere}.translation small{display:block;margin-top:4px;font-size:12.5px;color:var(--sub)}
 .empty{border:1px dashed #cdccc3;border-radius:15px;padding:58px 25px;text-align:center;color:var(--sub);background:#ffffff61;line-height:1.6}
 .empty b{display:flex;margin:0 auto 14px;color:var(--accent)}
@@ -153,6 +155,6 @@ dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 @media (max-width:570px){.lang{font-size:12px;padding:6px 5px}.loanCost{padding:16px 15px}.loanCost .figures{gap:8px;font-size:12px}.loanCost .figures strong{font-size:18px}#reset{display:none}}
 @media print{
  .loanCost{background:#fff;color:#000;border:1px solid #999}.loanCost *{color:#000!important}
- #writing{display:none!important}
+ #writing,#askBox{display:none!important}
  body{background:white}.wrap{width:100%}nav{height:54px}.actions,.hero,.left,.filters,footer span:last-child,#notice,dialog,#calculator:not([open]),summary>b{display:none!important}.workspace{display:block}.result{break-inside:avoid;box-shadow:none}.result summary{padding-bottom:8px}#reportNote{display:block}.result{overflow:visible}#calculator{break-inside:avoid}.reportHead{margin:18px 0}.evidence{font-size:13px}.claim{font-size:16px}
 }

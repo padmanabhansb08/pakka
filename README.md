@@ -61,6 +61,7 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Sarvam Translate | Reads a quoted line in your language, on request |
 | Token Factory (Gemma 4) | Explains a quoted line in everyday words, on request |
 | Content Studio | Dubs a recorded pitch into your language, in a preset voice, on request |
+| Managed Agents | An agent with no tools that answers a question from the written terms, and points to the lines |
 
 ```mermaid
 flowchart TB
@@ -91,7 +92,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 55 correct, 3 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 160 passing |
+| Project tests, offline | 166 passing |
 
 Before Clef was added as a second judge, the same 58 gave 57 correct, 1 sent to review and 0 wrong. There was no wrong verdict for Clef to catch, and it sent one true contradiction to review: "There is no penalty for closing early" against a foreclosure charge. The other extra review came from Prism scoring just under its threshold on that run.
 
@@ -146,6 +147,7 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 | Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
 | Explain in plain words | [Gemma 4 on Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions) | One quoted line of the document |
 | Dub recording | [Content Studio dubbing](https://docs.sarvam.ai/creative/api/dubbing/overview) | A recording of up to a minute. Sarvam keeps the job and its audio. The speaker's voice is not cloned |
+| Ask about your terms | [Managed Agents](https://docs.sarvam.ai/managed-agents/overview) | The written terms and the question. The session is deleted after the answer |
 
 Text imports use your browser. Checks are limited to 5,000 pitch characters and 18,000 document characters, and live checks to 100 statements. Longer text stays in the box, with a warning, and cannot be checked until you shorten it. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
 

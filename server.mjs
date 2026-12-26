@@ -88,7 +88,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       }
       if (req.method === 'GET' && path === '/demo.mp4') return await video(req,res);
       if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {})});
-      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed)$/.exec(path)?.[1];
+      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed|ask)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
       if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
