@@ -4,7 +4,7 @@
 
 *Bareeki* (बारीकी) means fine detail. Say or type what a loan or insurance agent promised, add a photo of the paper, and see which promises are really there. Then send the agent a message asking them to confirm the rest in writing, before you sign. The pitch can be in Hindi and the paper in English.
 
-**[Try it live](https://pakka-0iod.onrender.com)** · **[Watch the demo (under a minute)](docs/demo.mp4)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
+**[Try it live](https://pakka-0iod.onrender.com)** · **[Watch the demo (under a minute)](https://pakka-0iod.onrender.com/demo.mp4)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
 
 <img src="docs/screens/cost-card.png" width="620" alt="What this loan really costs: you receive ₹1,47,000, you repay ₹1,74,000, a real rate of 18.09% a year. The same loan without the fee can be quoted as 8.00% flat.">
 
@@ -83,7 +83,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 134 passing |
+| Project tests, offline | 135 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
