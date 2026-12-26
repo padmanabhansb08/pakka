@@ -10,7 +10,8 @@ const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/ap
   ['/loan.mjs','loan.mjs'], ['/i18n.mjs','i18n.mjs'], ['/call.mjs','call.mjs'], ['/mic.js','mic.js'], ['/amounts.mjs','../amounts.mjs']]);
 const formats = {
   document: { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png' },
-  transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' }
+  transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' },
+  dub: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' }
 };
 
 // GitHub only offers the demo video as a download, so the app serves it. Phones ask for parts.
@@ -61,6 +62,8 @@ function limiter({perVisitor, perDay, windowMs=10*60*1000, now=Date.now}) {
 // publicHost: the hostname visitors use over HTTPS. Leave it out to accept this computer only.
 export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=30, perDay=300, now}={}) {
   const admit = publicHost ? limiter({perVisitor,perDay,now}) : () => {};
+  // Asking whether a dub is ready costs nothing, and takes many requests, so it is counted apart.
+  const admitStatus = publicHost ? limiter({perVisitor:perVisitor*10,perDay:perDay*30,now}) : () => {};
   const slots = publicHost ? 4 : 1;
   let active = 0;
   return createServer(async (req,res) => {
@@ -86,13 +89,13 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       }
       if (req.method === 'GET' && path === '/demo.mp4') return await video(req,res);
       if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {}),...(key && service.canCall ? {canCall:true} : {})});
-      const id = /^\/api\/(check|document|transcribe|speak|translate|call)$/.exec(path)?.[1];
+      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed|ask|call)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
       if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
       if (!key) throw new Problem('No API key configured. Add it to .env and restart.',503);
       if (active >= slots) throw new Problem('A request is in progress. Try again shortly.',429);
-      admit(req.headers['cf-connecting-ip'] || req.socket.remoteAddress);
+      (id === 'dubbed' ? admitStatus : admit)(req.headers['cf-connecting-ip'] || req.socket.remoteAddress);
       active++;
       try {
         const mime = (req.headers['content-type'] || '').split(';')[0];
@@ -101,10 +104,12 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
           if (!Object.hasOwn(format,mime)) throw new Problem('Unsupported file type.',415);
           const data = await bodyOf(req,8*1024*1024);
           const file = new File([data],'input.'+format[mime],{type:mime});
-          return json(200,await service[id](file,req.headers['x-pakka-language']));
+          // The page says how long it recorded, which decides between Saaras and Dictate.
+          return json(200,await service[id](file,req.headers['x-pakka-language'],Number(req.headers['x-pakka-seconds'])||0));
         }
         if (mime !== 'application/json') throw new Problem('Expected JSON.',415);
-        const raw = await bodyOf(req,128*1024);
+        // A check can carry a photo of the terms.
+        const raw = await bodyOf(req,id === 'check' ? 3*1024*1024 : 128*1024);
         let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
         return json(200,await service[id](data));
