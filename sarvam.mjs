@@ -53,9 +53,8 @@ const PHOTO = /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const PHOTO_CHARS = 2800000;
 const CLAUSE_NUMBER = /^\(?\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?=\p{L})/u;
 export const REASONS = {
-  disagreed: 'Prism read this as contradicted, but Clef, the second judge, did not agree.',
-  failed: 'Clef, the second judge, gave no usable answer, so this contradiction is not confirmed.',
-  photo: 'The amount in this line could not be matched to your photo. Check the line against the photo.'
+  photo: 'The amount in this line may have been misread from your photo. Check the line against the photo.',
+  unchecked: 'The amount in this line was not checked against your photo. Compare the two yourself.'
 };
 
 const wordsOnly = text => (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
@@ -251,31 +250,26 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       throw new Problem('Could not reach Sarvam or read its response. No result was assumed.', 502);
     }
   }
-  // A red verdict accuses the agent, so Clef has to reach it too. For terms read from a photo,
-  // Clef also looks at the photo: a misread amount would mislead both judges the same way.
-  async function confirm(results, items, lines, photo) {
-    const red = results.flatMap((result, i) => result.verdict === 'contradicted' ? [i] : []);
-    if (!red.length) return results;
-    const questions = {}, amounts = new Set();
-    for (const i of red) {
-      const {claim, quote} = results[i];
-      questions['v'+i] = {type:'choice', criteria, instructions: GUARD + 'Compare this promise with the document: ' + JSON.stringify(oneLine(claim))};
-      if (photo && read(quote.replace(CLAUSE_NUMBER, '')).amounts.length) {
-        amounts.add(i);
+  // Terms read from a photo can carry a misread amount, which would make a promise look contradicted
+  // or supported when it is not. Clef looks for those amounts in the photo. It has no say over
+  // Prism's verdict otherwise, and when it gives no answer the verdict stays, marked as unchecked.
+  async function matchPhoto(results, items, lines, photo) {
+    const questions = {};
+    results.forEach(({verdict, quote}, i) => {
+      if (photo && (verdict === 'contradicted' || verdict === 'supported') && read(quote.replace(CLAUSE_NUMBER, '')).amounts.length)
         questions['a'+i] = {type:'noul', instructions: GUARD + 'Does the attached image show the same amounts as this line: ' + JSON.stringify(oneLine(quote))};
-      }
-    }
+    });
+    if (!Object.keys(questions).length) return results;
     let answers;
     try {
-      answers = (await api('/v2/systemone', {model:'clef', state:{document:lines}, questions, ...(photo ? {images:[photo]} : {})}))?.answers;
-    } catch {} // Without Clef's answer, nothing stays red.
+      answers = (await api('/v2/systemone', {model:'clef', state:{document:lines}, questions, images:[photo]}))?.answers;
+    } catch {}
     return results.map((result, i) => {
-      if (!red.includes(i)) return result;
-      const top = topChoice(answers?.['v'+i]), match = answers?.['a'+i]?.noul;
-      const reason = !top || amounts.has(i) && !(match >= 0 && match <= 1) ? REASONS.failed :
-        top.choice !== 'contradicted' || top.probability < .5 ? REASONS.disagreed :
-        amounts.has(i) && match < PHOTO_MATCH ? REASONS.photo : '';
-      return reason ? {...result, verdict:'review', question:items[i].fallback, reason} : {...result, confirmed:true};
+      if (!questions['a'+i]) return result;
+      const match = answers?.['a'+i]?.noul;
+      if (!(match >= 0 && match <= 1)) return {...result, photoUnchecked:true};
+      if (match >= PHOTO_MATCH) return {...result, photoChecked:true};
+      return {...result, verdict:'review', question:items[i].fallback, reason:REASONS.photo};
     });
   }
   async function check(data) {
@@ -364,7 +358,7 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     const results = items.map((item, i) => item.valid && isPromise(item, answers['p'+i]?.noul) ?
       decide(item, answers['v'+i]) : review(item, item.found && item.row));
     if (!results.length) throw new Problem('No promises found. Enter a specific statement from the pitch.', 422);
-    return confirm(results, items, lines, photo);
+    return matchPhoto(results, items, lines, photo);
   }
   async function document(file, language) {
     const form = new FormData();
