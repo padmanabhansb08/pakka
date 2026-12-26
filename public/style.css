@@ -109,7 +109,7 @@ mark{background:#ffe28a;border-radius:3px;padding:0 1px;color:inherit}
 .ask{align-items:flex-start;gap:7px;margin-top:14px}
 .ask b{margin-top:2px;color:var(--accent)}
 .ask strong{font-weight:650;margin-right:5px}
-.ask span{overflow-wrap:anywhere}
+.ask span{overflow-wrap:anywhere}.ask .question{display:block;white-space:pre-line;margin-top:3px}
 .detailNote,#reportNote,.calcBody p,.calcBody small,footer{font-size:13px;color:var(--sub);line-height:1.55}
 .detailNote{margin-top:10px}
 #savedNote{display:inline-block;margin:0 0 12px;padding:6px 11px;border:1px dashed currentColor;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}#savedNote[hidden]{display:none}

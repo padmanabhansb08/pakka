@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { examples, labels, linesOf, reviewQuestion, writtenRequest } from '../public/core.mjs';
-import { questionProblem } from '../sarvam.mjs';
+import { examples, labels, linesOf, writtenRequest, agentQuestion } from '../public/core.mjs';
 import { translate } from '../public/i18n.mjs';
 
 const { pitch, terms, saved } = examples.loan;
@@ -15,7 +14,8 @@ test('the saved report still matches the sample it was run on', () => {
     assert.ok(Object.hasOwn(labels, item.verdict));
     if (item.verdict === 'missing') assert.equal(item.quote, '');
     else assert.equal(item.quote, lines[item.line - 1].text, item.claim);
-    assert.ok(item.question === reviewQuestion(item.claim) || questionProblem(item.question, item.claim, pitch) === '', item.question);
+    assert.ok(!('question' in item), item.claim);
+    assert.equal(agentQuestion(item, 'en-IN', terms) === '', item.verdict === 'supported', item.claim);
   }
   assert.match(writtenRequest(saved, terms), /2\.1 A processing fee of ₹2,000/);
 });

@@ -1,6 +1,6 @@
-import { splitPitch, reviewQuestion } from './public/core.mjs';
+import { splitPitch } from './public/core.mjs';
 import { cases } from './cases.mjs';
-import { sarvam, locate, questionProblem } from './sarvam.mjs';
+import { sarvam, locate } from './sarvam.mjs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -59,8 +59,6 @@ async function evaluate(only) {
   const all=graded.flatMap(g=>g.rows), done=graded.filter(g=>g.findings);
   const shown=done.flatMap(g=>g.findings.map(f=>({...f,...cases[g.id]})));
   const wrong=all.filter(r=>r.outcome==='WRONG'), read=proposals.filter(p=>!p.unreadable);
-  const reasons={}, refused=[], fallbacks=shown.filter(f=>f.question===reviewQuestion(f.claim,f.pitch));
-  for(const p of read) {const claim=locate(p.pitch,p.claim)||p.claim, why=questionProblem(p.question,claim,p.pitch);if(why) {reasons[why]=(reasons[why]||0)+1;refused.push({why,claim,question:p.question});}}
   const times=done.map(g=>g.ms).sort((a,b)=>a-b);
   console.log('\nLIVE API RESULTS');
   console.table({
@@ -70,23 +68,15 @@ async function evaluate(only) {
     'Needs review verdicts':all.filter(r=>r.outcome==='review').length,
     'Incorrect evidence citations':wrong.filter(r=>r.actual===r.expected).length,
     'Altered claims or quotes shown':shown.filter(f=>!f.pitch.includes(f.claim)||(f.quote&&f.quote!==f.terms.split('\n')[f.line-1])).length,
-    'Invalid follow-up questions shown':shown.filter(f=>f.question!==reviewQuestion(f.claim,f.pitch)&&questionProblem(f.question,f.claim,f.pitch)).length,
-    'Fallback questions shown':fallbacks.length,
-    'Fallback percentage':Math.round(fallbacks.length/shown.length*100)+'%',
     'Average response time (ms)':Math.round(times.reduce((a,b)=>a+b,0)/times.length),
     'Slowest response (ms)':Math.round(times.at(-1)),
     'Model: claims proposed':read.length,
     'Model: claims with changed wording':read.filter(p=>!locate(p.pitch,p.claim)).length,
     'Model: unreadable replies':proposals.length-read.length
   });
-  console.log('Proposed questions rejected, by reason: '+(JSON.stringify(reasons)));
-  if(process.argv.includes('--questions')) {
-    for(const f of shown) console.log(['shown',f.verdict,f.claim,f.question].join(' | '));
-    for(const p of refused) console.log(['refused: '+p.why,p.claim,p.question].join(' | '));
-  }
   graded.filter(g=>g.error).forEach(g=>console.log(g.id+' failed: '+g.error));
   console.log('Small synthetic set only. No estimate of real-world accuracy.');
   if (failed) process.exitCode=1;
 }
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
-  evaluate(process.argv.slice(2).find(x=>x!=='--questions')).catch(e=>{console.error(e.message);process.exitCode=1;});
+  evaluate(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1;});

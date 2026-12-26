@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords, voicedLanguages, claimLanguage } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenReport, agentQuestion, languageOf, voicedLanguages, claimLanguage } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
@@ -93,7 +93,7 @@ async function api(id,data,language='',seconds=0) {
 function about() {
   modal('How it works',
     'Choose a sample or paste a sales pitch and the relevant written terms. Put each clause on its own line.',
-    'Open a promise to see the exact text and a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
+    'Open a promise to see the exact text and, unless the terms support it, a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
     'Demo mode recognises a few sample phrases. Custom documents get possible line matches for you to review. With a server key, Sarvam mode can analyse your own text, voice clips and scans.',
     'Check amounts and conditions against the original. The report may miss promises or misunderstand a clause. This is a reading aid, not financial advice.',
     button('Analysis settings','black',modeDialog));
@@ -220,11 +220,14 @@ function renderItem(item,open) {
     evidence.append(node('p','detailNote','The amount in this line was not checked against your photo. Compare the two yourself.'));
   if (item.verdict==='review' && live)
     evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
-  const ask=node('div','ask');
-  const line=node('span');
-  line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
-  ask.append(icon('chat'),line);
-  evidence.append(ask);
+  const question=agentQuestion(item,languageOf(item.claim,$('pitch').value),$('terms').value);
+  if(question) {
+    const ask=node('div','ask'), line=node('span'), words=node('span','question',question);
+    words.translate=false;
+    line.append(node('strong','','Ask the agent'),words);
+    ask.append(icon('chat'),line);
+    evidence.append(ask);
+  }
   details.append(summary,evidence);
   return details;
 }
@@ -727,9 +730,9 @@ $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
   if (!voicedLanguages.includes(language)) return notify('Listen is not available for Assamese yet. Read the report below.');
-  const spoken=spokenWords[language] || spokenWords['en-IN'];
   const cost=loanStory($('terms').value,language).story;
-  const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
+  const story=cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'';
+  const text=story+spokenReport(report,language,$('terms').value,2500-story.length);
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
   notify();
   const fail=()=>{stopAudio();notify('Audio playback is unavailable. You can still expand each promise to read it.');};

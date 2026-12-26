@@ -6,13 +6,14 @@ export const examples = {
     numbers: [100000, 2000, 8885, 12],
     // What Sarvam 105B and Sarvam Prism returned for this pitch and these terms on 26 December 2026,
     // copied as it was. The page shows it before the first check. Run the check again if either changes.
+    // The questions for the agent are not part of it: code builds those from the verdict and line.
     saved: [
-      { claim:'There’s no processing fee', verdict:'contradicted', probability:0.9636899828910828, topChoice:'contradicted',
-        question:'Is there a processing fee?', line:2, quote:'2.1 A processing fee of ₹2,000 is deducted upfront.' },
-      { claim:'Your EMI is ₹8,885', verdict:'supported', probability:0.9466259479522705, topChoice:'supported',
-        question:'What is your EMI?', line:3, quote:'3.1 Repayment: 12 monthly instalments of ₹8,885.' },
-      { claim:'You get free insurance', verdict:'missing', probability:0.9674212336540222, topChoice:'missing',
-        question:'Do you get free insurance?', quote:'' }
+      { claim:'There’s no processing fee', verdict:'contradicted', probability:0.9636895060539246, topChoice:'contradicted',
+        line:2, quote:'2.1 A processing fee of ₹2,000 is deducted upfront.' },
+      { claim:'Your EMI is ₹8,885', verdict:'supported', probability:0.937624990940094, topChoice:'supported',
+        line:3, quote:'3.1 Repayment: 12 monthly instalments of ₹8,885.' },
+      { claim:'You get free insurance', verdict:'missing', probability:0.9631786346435547, topChoice:'missing',
+        quote:'' }
     ]
   },
   policy: {
@@ -29,16 +30,6 @@ export const examples = {
 };
 
 export const labels = { contradicted: "Contradicted", supported: "Supported", missing: "Not mentioned", review: "Needs review" };
-export const questions = {
-  fee: "How much will I receive after all deductions?",
-  emi: "Can I get the full repayment schedule in writing?",
-  free: "Where does the agreement say insurance is free?",
-  rate: "Which part of the return is guaranteed in writing?",
-  access: "When can I first withdraw, and what will it cost?",
-  cancel: "When does the cancellation window start?",
-  review: "Which clause covers this promise and its conditions?"
-};
-
 const scripts = { 'hi-IN':/\p{Script=Devanagari}/u, 'ta-IN':/\p{Script=Tamil}/u, 'te-IN':/\p{Script=Telugu}/u, 'bn-IN':/\p{Script=Bengali}/u,
   'kn-IN':/\p{Script=Kannada}/u, 'ml-IN':/\p{Script=Malayalam}/u, 'gu-IN':/\p{Script=Gujarati}/u, 'pa-IN':/\p{Script=Gurmukhi}/u, 'od-IN':/\p{Script=Oriya}/u };
 export const speechLanguages = ['en-IN', ...Object.keys(scripts), 'mr-IN', 'as-IN'];
@@ -48,8 +39,6 @@ export const voicedLanguages = speechLanguages.filter(id => id !== 'as-IN');
 const marathi = /ळ|(?<![\p{L}\p{M}])(?:आहे|आहेत|आणि|नाही)(?![\p{L}\p{M}])/u;
 // Assamese shares the Bengali script. The letters ৰ and ৱ, and these words, tell it apart.
 const assamese = /[ৰৱ]|(?<![\p{L}\p{M}])(?:নালাগে|নহ(?:\u09DF|\u09AF\u09BC)|হৈছে|লাগিব|কিমান|মাচুল)(?![\p{L}\p{M}])/u;
-const sharedScript = { 'mr-IN':'hi-IN', 'as-IN':'bn-IN' };
-const scriptOf = id => scripts[sharedScript[id] || id];
 // Use an Indian-language voice only when every promise is written in that script.
 export function speechLanguage(claims) {
   const found = Object.keys(scripts).find(id => claims.length && claims.every(claim => scripts[id].test(claim))) || 'en-IN';
@@ -63,34 +52,14 @@ export function claimLanguage(claim, pitch = claim) {
   return own === 'bn-IN' && assamese.test(pitch) ? 'as-IN' : own;
 }
 
-// The fallback question, in the language of the promise. A promise with no Indian script
-// of its own ("EMI ₹8,885") follows the pitch around it.
-export const reviewQuestions = {
-  'as-IN':'কোনটো দফাত এই প্ৰতিশ্ৰুতি আৰু ইয়াৰ চৰ্তসমূহ উল্লেখ আছে?',
-  'hi-IN':'यह वादा और इसकी शर्तें किस खंड में लिखी हैं?', 'ta-IN':'இந்த வாக்குறுதி எந்தப் பிரிவில் உள்ளது?',
-  'te-IN':'ఈ హామీ, దాని షరతులు ఏ నిబంధనలో ఉన్నాయి?', 'bn-IN':'এই প্রতিশ্রুতি ও তার শর্তগুলি কোন ধারায় আছে?',
-  'kn-IN':'ಈ ಭರವಸೆ ಮತ್ತು ಅದರ ಷರತ್ತುಗಳು ದಾಖಲೆಯ ಯಾವ ಭಾಗದಲ್ಲಿವೆ?', 'ml-IN':'ഈ വാഗ്ദാനവും അതിന്റെ വ്യവസ്ഥകളും രേഖയുടെ ഏത് ഭാഗത്താണ്?',
-  'gu-IN':'આ વચન અને તેની શરતો કઈ કલમમાં છે?', 'pa-IN':'ਇਹ ਵਾਅਦਾ ਅਤੇ ਇਸ ਦੀਆਂ ਸ਼ਰਤਾਂ ਕਿਸ ਧਾਰਾ ਵਿੱਚ ਹਨ?',
-  'od-IN':'ଏହି ପ୍ରତିଶ୍ରୁତି ଓ ଏହାର ସର୍ତ୍ତଗୁଡ଼ିକ କେଉଁ ଧାରାରେ ଅଛି?', 'mr-IN':'हे आश्वासन आणि त्याच्या अटी कोणत्या कलमात आहेत?'
-};
-function languageOf(claim, pitch) {
+// The language of a promise. One with no Indian script of its own ("EMI ₹8,885") follows
+// the pitch around it.
+export function languageOf(claim, pitch = claim) {
   const own = claimLanguage(claim, pitch);
   if (own !== 'en-IN') return own;
   const latin = (pitch.match(/\p{Script=Latin}/gu) || []).length, letters = (pitch.match(/\p{L}/gu) || []).length;
   return latin * 2 < letters ? speechLanguage([pitch]) : own;
 }
-export const reviewQuestion = (claim, pitch = claim) => reviewQuestions[languageOf(claim, pitch)] || questions.review;
-// Mixed wording such as "क्या processing fee शून्य है?" is normal. An English question
-// with one Hindi word is not a Hindi question.
-// A usable question has words, not only symbols: at least two, with two letters or more.
-export const hasWords = text => (text.match(/\p{L}[\p{L}\p{M}]+/gu) || []).length > 1;
-export function sameLanguage(question, claim, pitch = claim) {
-  const count = pattern => (question.match(pattern) || []).length;
-  const script = scriptOf(languageOf(claim, pitch));
-  const all = count(/[\p{L}\p{M}]/gu);
-  return script ? all > 0 && count(new RegExp(script.source, 'gu')) >= all * .3 : all > 0 && count(/\p{Script=Latin}/gu) >= all * .7;
-}
-
 // Three minutes of speech measured at Bulbul's pace is 2,400 to 3,000 characters, and a fast
 // talker says more. The pitch limit leaves room for that.
 export const limits = { pitch: 5000, terms: 18000 };
@@ -131,16 +100,25 @@ const letters = {
   'pa-IN':{ start:'ਨਮਸਕਾਰ। ਹਸਤਾਖਰ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ, ਕਿਰਪਾ ਕਰਕੇ ਇਹਨਾਂ ਬਿੰਦੂਆਂ ਨੂੰ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਪੁਸ਼ਟੀ ਕਰੋ:', said:'ਤੁਸੀਂ ਕਿਹਾ ਸੀ', says:'ਦਸਤਾਵੇਜ਼ ਕਹਿੰਦਾ ਹੈ', page:'ਪੰਨਾ', line:'ਲਾਈਨ', contradicted:'ਕਿਹੜਾ ਸਹੀ ਹੈ?', missing:'ਇਹ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਨਹੀਂ ਮਿਲਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਮੈਨੂੰ ਦੱਸੋ ਕਿ ਇਹ ਕਿੱਥੇ ਲਿਖਿਆ ਗਿਆ ਹੈ, ਜਾਂ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਇਸਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।', review:'ਮੈਨੂੰ ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਇਹ ਸਪੱਸ਼ਟ ਨਹੀਂ ਹੋਇਆ। ਕਿਰਪਾ ਕਰਕੇ ਇਸਨੂੰ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਸਮਝਾਓ।', end:'ਤੁਹਾਡਾ ਲਿਖਤੀ ਜਵਾਬ ਮਿਲਣ ਤੋਂ ਬਾਅਦ ਹੀ ਫ਼ੈਸਲਾ ਹੋਵੇਗਾ। ਧੰਨਵਾਦ।' },
   'od-IN':{ start:'ନମସ୍କାର। ମୁଁ ସ୍ୱାକ୍ଷର କରିବା ପୂର୍ବରୁ, ଦୟାକରି ଏହି ବିଷୟଗୁଡ଼ିକୁ ଲିଖିତ ଭାବରେ ନିଶ୍ଚିତ କରନ୍ତୁ।', said:'ଆପଣ କହିଲେ', says:'ଦସ୍ତାବିଜରେ ଲେଖାଅଛି', page:'ପୃଷ୍ଠା', line:'ଧାଡ଼ି', contradicted:'କେଉଁଟି ସଠିକ୍?', missing:'ମୁଁ ଦସ୍ତାବେଜ ଭିତରେ ଏହା ପାଇଲି ନାହିଁ। ଦୟାକରି ମୋତେ ଦେଖାନ୍ତୁ ଏହା କେଉଁଠାରେ ଲେଖାଯାଇଛି, କିମ୍ବା ଲିଖିତ ଭାବରେ ଏହାକୁ ନିଶ୍ଚିତ କରନ୍ତୁ।', review:'ମୋତେ ଏହି ଦସ୍ତାବିଜରେ ଏହା ସ୍ପଷ୍ଟ ଭାବରେ ବୁଝାପଡୁନାହିଁ। ଦୟାକରି ଏହାକୁ ଲିଖିତ ଭାବରେ ବୁଝାନ୍ତୁ।', end:'ଆପଣଙ୍କର ଲିଖିତ ଉତ୍ତର ପାଇବା ପରେ ମୁଁ ନିଷ୍ପତ୍ତି ନେବି। ଧନ୍ୟବାଦ।' }
 };
+const citedLine = (t, item, terms) => {
+  const page = pageOf(terms, item.line);
+  return t.says + ' (' + (page ? t.page + ' ' + page + ', ' : '') + t.line + ' ' + item.line + '): “' + item.quote.trim() + '”';
+};
+// The question to put to the agent, built by code from the verdict and the document's own
+// line, so no model can change an amount on its way there. A supported promise needs none.
+export function agentQuestion(item, language, terms = '') {
+  if (item.verdict === 'supported') return '';
+  const t = letters[language] || letters['en-IN'];
+  return [...(item.verdict === 'contradicted' ? [t.said + ': “' + item.claim.replace(/\s+/g, ' ') + '”.'] : []),
+    ...(item.quote ? [citedLine(t, item, terms)] : []), t[item.verdict]].join('\n');
+}
 export function writtenRequest(items, terms) {
   const open = items.filter(item => item.verdict !== 'supported');
   if (!open.length) return '';
   const t = letters[speechLanguage(items.map(item => item.claim))] || letters['en-IN'];
-  return [t.start, ...open.map((item, i) => {
-    const page = item.quote && pageOf(terms, item.line);
-    return [(i + 1) + '. ' + t.said + ': “' + item.claim.replace(/\s+/g, ' ') + '”',
-      ...(item.quote ? [t.says + ' (' + (page ? t.page + ' ' + page + ', ' : '') + t.line + ' ' + item.line + '): “' + item.quote.trim() + '”'] : []),
-      t[item.verdict]].join('\n');
-  }), t.end].join('\n\n');
+  return [t.start, ...open.map((item, i) => [(i + 1) + '. ' + t.said + ': “' + item.claim.replace(/\s+/g, ' ') + '”',
+    ...(item.quote ? [citedLine(t, item, terms)] : []),
+    t[item.verdict]].join('\n')), t.end].join('\n\n');
 }
 // What Listen says before each question. Outside English, Hindi and Tamil these, and the
 // letters for bn, mr, gu, kn, ml, pa and od, came from Sarvam Translate and are unreviewed.
@@ -157,6 +135,16 @@ export const spokenWords = {
   'od-IN':{ contradicted:'ଦସ୍ତାବିଜରେ କିଛି ଭିନ୍ନ କଥା ଅଛି', supported:'ଦସ୍ତାବିଜ ଏହା ନିଶ୍ଚିତ କରେ', missing:'ଦସ୍ତାବିଜରେ ଏହାର ଉଲ୍ଲେଖ ନାହିଁ', review:'ଦୟାକରି ଆପଣ ନିଜେ ଯାଞ୍ଚ କରି ଦେଖନ୍ତୁ', ask:'ପ୍ରତିନିଧିଙ୍କୁ ପଚାରନ୍ତୁ' },
   'te-IN':{ contradicted:'ఆ పత్రం భిన్నమైన విషయాన్ని చెబుతుంది', supported:'ఆ పత్రం దానిని ధృవీకరిస్తుంది', missing:'ఆ పత్రంలో దీని గురించి ప్రస్తావన లేదు', review:'దయచేసి మీరు దీన్ని మీరే పరిశీలించండి', ask:'ప్రతినిధిని అడగండి' }
 };
+// What Listen reads out. A long report drops the quoted lines before it gives up any promise.
+export function spokenReport(items, language, terms = '', room = 2500) {
+  const words = spokenWords[language] || spokenWords['en-IN'];
+  const read = short => items.map(item => {
+    const question = agentQuestion(short ? { ...item, quote:'' } : item, language, terms);
+    return item.claim + '. ' + words[item.verdict] + '.' + (question ? ' ' + words.ask + '. ' + question.replace(/\n/g, ' ') : '');
+  }).join(' ');
+  const full = read(false);
+  return full.length > room ? read(true) : full;
+}
 export function exampleFor(doc) {
   return Object.values(examples).find(sample => sample.terms === doc.trim());
 }
@@ -289,7 +277,6 @@ export function localCheck(pitch, terms) {
     sample ? { fee: 1, emi: 2, free: -1 } : {};
   return splitPitch(pitch).map(claim => {
     const key = topic(claim);
-    let question = questions[key];
     let verdict = "review";
     let row = null;
     if (key in clauses) {
@@ -309,13 +296,8 @@ export function localCheck(pitch, terms) {
         const hits = relevant.filter(w => normalize(line.text).includes(w)).length;
         if (hits > score) { score = hits; row = line; }
       }
-      question = reviewQuestion(claim, pitch);
     }
-    if (/[\u0b80-\u0bff]/.test(claim)) {
-      const tamil = { fee:"பிடித்தம் போக என் கையில் எவ்வளவு கிடைக்கும்?", emi:"முழுத் தவணை அட்டவணையை எழுத்தில் தர முடியுமா?", free:"காப்பீடு இலவசம் என்று எந்தப் பிரிவில் உள்ளது?" };
-      question = (verdict!=="review" && tamil[key]) || reviewQuestions['ta-IN'];
-    }
-    return { claim, verdict, line: row?.line, quote: row?.text || "", question };
+    return { claim, verdict, line: row?.line, quote: row?.text || "" };
   });
 }
 
