@@ -16,7 +16,7 @@
 ## Try it in 30 seconds
 
 1. Open [the site](https://pakka-0iod.onrender.com). On free hosting, the first visit can take up to a minute.
-2. Select **Check promises**. The fictional loan is already filled in, and this runs the real Sarvam models.
+2. The page opens with a saved result from a real check of a fictional loan. Select **Check promises** to run it again on the real Sarvam models.
 3. Open the red card to see the exact line that contradicts the agent, and a question to ask.
 4. Scroll to **Get it in writing** for a ready message to the agent.
 5. Choose **Loan in Tamil** from the list, or select **Record** and repeat a pitch in your own language.
@@ -52,6 +52,7 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Product | Its job here |
 | --- | --- |
 | Saaras v4 | Turns a spoken pitch into text |
+| Sarvam Dictate | Turns a long recording, up to 3 minutes, into text |
 | Document AI | Reads a photo or PDF of the terms, including tables |
 | Sarvam 105B | Lists each promise and suggests a question for the agent |
 | Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
@@ -88,7 +89,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 55 correct, 3 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 142 passing |
+| Project tests, offline | 152 passing |
 
 Before Clef was added as a second judge, the same 58 gave 57 correct, 1 sent to review and 0 wrong. There was no wrong verdict for Clef to catch, and it sent one true contradiction to review: "There is no penalty for closing early" against a foreclosure charge. The other extra review came from Prism scoring just under its threshold on that run.
 
@@ -104,6 +105,12 @@ The 16 documents are made up, and the labels were written by the project, so thi
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
+On macOS or Linux:
+
+```sh
+cp -n .env.example .env
+```
+
 4. Start the app:
 
 ```sh
@@ -113,6 +120,8 @@ npm start
 5. Open http://127.0.0.1:4173. Run this way, the server only accepts connections from this computer.
 
 The app opens in **Demo mode** even if a key is available. For the live AI, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present, so try a fictional example first to confirm account access and billing.
+
+### Walk through the examples in Demo mode
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
@@ -125,7 +134,8 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 
 | Action | Sarvam product | Data sent when enabled |
 | --- | --- | --- |
-| Record | [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) | Audio up to 25 seconds after you confirm permission |
+| Record, up to 25 seconds | [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) | The audio, after you confirm permission |
+| Record, up to 3 minutes | [Sarvam Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/how-to/long-recordings) | The audio. The job is deleted once it is read |
 | Upload a scan | [Document AI Parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse) | One PNG, JPEG or PDF up to 8 MB |
 | Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch, to list its promises and suggest questions |
 | Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
@@ -133,7 +143,7 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
 | Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
 
-Text imports use your browser. Checks are limited to 1,600 pitch characters and 18,000 document characters, and live checks to 30 statements. Longer text stays in the box, with a warning, and cannot be checked until you shorten it. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
+Text imports use your browser. Checks are limited to 5,000 pitch characters and 18,000 document characters, and live checks to 100 statements. Longer text stays in the box, with a warning, and cannot be checked until you shorten it. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
 
 ## How evidence works
 

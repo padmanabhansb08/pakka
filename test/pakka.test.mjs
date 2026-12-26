@@ -128,7 +128,7 @@ test('a follow-up question cannot introduce a different amount',async()=>{
 });
 test('too many statements and service failure never trigger offline answers',async()=>{
   const {client}=fake(()=>({choices:[{message:{content:'not JSON'}}]}));
-  await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:31},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);
+  await assert.rejects(client.check({pitch:'Promise one. '.repeat(3)+Array.from({length:101},(_,i)=>'Benefit '+i+'.').join(' '),terms:'x'}),/Too many statements/);
   await assert.rejects(sarvam('sample',async()=>new Response('secret',{status:403})).check(examples.loan),/rejected the key/);
 });
 test('the report voice follows the script of the promises',()=>{
