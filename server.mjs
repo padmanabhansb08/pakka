@@ -88,7 +88,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       }
       if (req.method === 'GET' && path === '/demo.mp4') return await video(req,res);
       if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {})});
-      const id = /^\/api\/(check|document|transcribe|speak|translate|dub|dubbed)$/.exec(path)?.[1];
+      const id = /^\/api\/(check|document|transcribe|speak|translate|explain|dub|dubbed)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
       if (req.headers.origin !== (publicHost ? 'https://'+publicHost : 'http://'+req.headers.host) || req.headers['x-pakka-consent'] !== 'yes')
         throw new Problem('Enable Sarvam mode in this app before submitting.',403);
@@ -103,10 +103,12 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
           if (!Object.hasOwn(format,mime)) throw new Problem('Unsupported file type.',415);
           const data = await bodyOf(req,8*1024*1024);
           const file = new File([data],'input.'+format[mime],{type:mime});
-          return json(200,await service[id](file,req.headers['x-pakka-language']));
+          // The page says how long it recorded, which decides between Saaras and Dictate.
+          return json(200,await service[id](file,req.headers['x-pakka-language'],Number(req.headers['x-pakka-seconds'])||0));
         }
         if (mime !== 'application/json') throw new Problem('Expected JSON.',415);
-        const raw = await bodyOf(req,128*1024);
+        // A check can carry a photo of the terms.
+        const raw = await bodyOf(req,id === 'check' ? 3*1024*1024 : 128*1024);
         let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
         return json(200,await service[id](data));
