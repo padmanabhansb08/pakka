@@ -108,6 +108,7 @@ mark{background:#ffe28a;border-radius:3px;padding:0 1px;color:inherit}
 .ask span{overflow-wrap:anywhere}
 .detailNote,#reportNote,.calcBody p,.calcBody small,footer{font-size:13px;color:var(--sub);line-height:1.55}
 .detailNote{margin-top:10px}
+#savedNote{display:inline-block;margin:0 0 12px;padding:6px 11px;border:1px dashed currentColor;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub)}#savedNote[hidden]{display:none}
 .askRow{display:flex;gap:8px}.askRow input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid #ddd;font:inherit}#askAnswer p{line-height:1.6;overflow-wrap:anywhere}#askAnswer blockquote{margin:8px 0;overflow-wrap:anywhere}
 .translation{margin-top:10px}.translation p{line-height:1.6;overflow-wrap:anywhere}.translation small{display:block;margin-top:4px;font-size:12.5px;color:var(--sub)}
 .empty{border:1px dashed #cdccc3;border-radius:15px;padding:58px 25px;text-align:center;color:var(--sub);background:#ffffff61;line-height:1.6}
@@ -140,6 +141,7 @@ dialog label{display:block}
 dialog select,dialog input[type=file]{max-width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;margin:8px 0;display:block}
 dialog code{background:var(--bg);font-size:13px;padding:2px 4px}
 .recording{color:#bc391b;background:#ffede7}
+.dubBox{margin:8px 0 4px}.dubBox div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.dubBox select{padding:4px 6px;border-radius:8px}.dubBox audio{width:100%;margin-top:6px}
 @media (max-width:1050px){
  .wrap{width:93%}.workspace{gap:21px}.inputs{padding:19px}.filters button{padding:6px 9px;font-size:12px;gap:5px}.illustration{right:2%}.hero{min-height:152px}.evidence{margin:0 17px 18px}.result summary{padding:16px 17px}#terms{height:165px}
 }

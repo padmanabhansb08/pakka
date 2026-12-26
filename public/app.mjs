@@ -71,10 +71,11 @@ function busy(flag, text='') {
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
 }
-async function api(id,data,language='') {
+async function api(id,data,language='',seconds=0) {
   if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
   const headers={'X-Pakka-Consent':'yes'};
   if (language) headers['X-Pakka-Language']=language;
+  if (seconds) headers['X-Pakka-Seconds']=String(seconds);
   if (!(data instanceof Blob)) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
@@ -110,7 +111,7 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text and Translate sends one quoted line. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate and Explain send one quoted line, Ask sends the terms and your question and Dub sends your recording. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
@@ -144,6 +145,31 @@ function translation(item) {
   box.append(ask,note);
   return box;
 }
+function explanation(item) {
+  const own=speechLanguage([item.claim]), to=own==='en-IN'?voices[lang()]:own;
+  if(!live || item.quote.length>2000) return null;
+  const box=node('div','translation');
+  const done=()=>{
+    const text=node('p','',item.explained.text);
+    text.translate=false;
+    text.lang=to;
+    box.replaceChildren(text,node('small','','Plain words by Gemma 4, an AI. The original line above is the evidence.'));
+  };
+  if(item.explained?.to===to) {done();return box;}
+  const note=node('p','detailNote');
+  const ask=button('','mini',async ()=>{
+    ask.disabled=true;
+    note.textContent='';
+    try {
+      const {text}=await api('explain',{text:item.quote,language:to});
+      item.explained={to,text};
+      done();
+    } catch(e) {note.textContent=e.message;ask.disabled=false;}
+  });
+  ask.append(node('span','','Explain in plain words'));
+  box.append(ask,note);
+  return box;
+}
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
   details.open=open;
@@ -167,11 +193,15 @@ function renderItem(item,open) {
     evidence.append(block);
     const reading=translation(item);
     if(reading) evidence.append(reading);
+    const plain=explanation(item);
+    if(plain) evidence.append(plain);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
+  if (item.confirmed)
+    evidence.append(node('p','detailNote','Clef, the second judge, agreed.'));
   if (item.verdict==='review' && live)
-    evidence.append(node('p','detailNote','The evidence or model result could not be confirmed. Review the original wording.'));
+    evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
   const ask=node('div','ask');
   const line=node('span');
   line.append(node('strong','','Ask the agent'), '“'+item.question+'”');
@@ -240,9 +270,10 @@ $('askButton').onclick=async ()=>{
   finally {if (mine===asked) $('askButton').disabled=false;}
 };
 $('question').onkeydown=e=>{if(e.key==='Enter') $('askButton').click();};
-function show(items,note='') {
+function show(items,note='',saved=false) {
   resetAsk(live && items.length);
   stopAudio();
+  $('savedNote').hidden=!saved;
   report=items;
   ran=note;
   filter='all';
@@ -326,7 +357,25 @@ function showUnchecked() {
   $('costNote').firstElementChild.textContent=kept.length?'The written terms changed. Still using the '+kept.join(', ').replace(/, ([^,]*)$/,' and $1')+' you entered. Check against the new terms.':'';
 }
 $('pitch').oninput=updateInputs;
+// The photo the written terms were read from. Edits to the text keep it, so that a corrected
+// amount is still compared with the original.
+let termsPhoto='';
+// A smaller copy of a photo, small enough to send with a check.
+async function photoCopy(file) {
+  const image=await createImageBitmap(file);
+  const scale=Math.min(1,1800/Math.max(image.width,image.height));
+  const canvas=node('canvas');
+  canvas.width=Math.round(image.width*scale);
+  canvas.height=Math.round(image.height*scale);
+  const draw=canvas.getContext('2d');
+  draw.fillStyle='#fff';
+  draw.fillRect(0,0,canvas.width,canvas.height);
+  draw.drawImage(image,0,0,canvas.width,canvas.height);
+  image.close();
+  return canvas.toDataURL('image/jpeg',.85);
+}
 $('terms').oninput=()=>{
+  if (!$('terms').value.trim()) termsPhoto='';
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
   numbers(exampleFor($('terms').value)?.numbers,typedCost());
@@ -336,12 +385,16 @@ function loadExample(id) {
   current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
+  termsPhoto='';
+  keepRecording(null);
   dirty=false;
   notify();
   checkLength();
   numbers(sample?.numbers);
   $('calculator').open=false;
-  show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
+  // In Sarvam mode the sample opens with a saved real result, so no check is spent to see one.
+  if (live && sample?.saved) show(sample.saved.map(item=>({...item})),'',true);
+  else show(sample && !live ? localCheck(sample.pitch,sample.terms):[]);
   if (!sample) $('pitch').focus();
 }
 function switchExample(id) {
@@ -371,9 +424,10 @@ $('check').onclick=async ()=>{
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
-    const items=live ? await api('check',{pitch,terms}) : localCheck(pitch,terms);
+    const items=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto}:{})}) : localCheck(pitch,terms);
     if(!items.length) throw Error('Type a complete promise to check.');
-    show(items,live?'Checked by Sarvam 105B and Sarvam Prism in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
+    const judges=items.some(item=>item.confirmed||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
+    show(items,live?'Checked by '+judges+' in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     $('reportTitle').focus({preventScroll:true});
     if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});
     else notify(live?'Check complete. Review each cited line.':'Local check complete. Open a promise to see the evidence.');
@@ -428,31 +482,74 @@ $('upload').onclick=()=>{
       if (!live && !txt) throw Error('Use a .txt file in demo mode.');
       const text=txt?await file.text():(await api('document',file,language.value)).text;
       if (!text.trim()||text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file):'';
       $('terms').value=text;
       $('terms').oninput();
+      termsPhoto=photo;
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
     } catch(e) {notify(e.message);}
     finally {busy(false);}
   });
   action.disabled=true;
   input.onchange=()=>action.disabled=!input.files.length;
-  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
+  modal('Upload written terms',live?'Use a PDF, JPG or PNG up to 8 MB. Sarvam processes and may retain files. Redact personal details first. A photo is also sent with each check, so its amounts can be compared. Plain text files load locally.':'Load a .txt file locally. To read a photo or PDF, use Sarvam mode.',
     'This replaces the written terms. Review the text before running a check.',input,...(live?[label]:[]),action,
     ...(!live?[button('Analysis settings','mini',modeDialog)]:[]));
 };
 
 $('record').onclick=()=>{
   if(recorder?.state==='recording') { recorder.stop();return; }
-  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4 in Sarvam mode. In the local demo, type or paste what you heard.',
+  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4, or Sarvam Dictate for a long recording, in Sarvam mode. In the local demo, type or paste what you heard.',
     button('Analysis settings','black',modeDialog),button('Type the pitch','mini',()=>{dialog.close();$('pitch').focus();}));
-  modal('Record up to 25 seconds','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch.',
+  modal('Record up to 3 minutes','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch. A recording over 25 seconds takes a little longer.',
     button('I have permission · Start recording','black',startRecording));
+};
+// The last recording made here, kept in memory only, so that it can be dubbed.
+let spoken=null;
+for (const [id,name] of [['hi-IN','हिन्दी'],['en-IN','English'],['ta-IN','தமிழ்'],['te-IN','తెలుగు'],['bn-IN','বাংলা'],['mr-IN','मराठी'],['gu-IN','ગુજરાતી'],['kn-IN','ಕನ್ನಡ'],['ml-IN','മലയാളം'],['pa-IN','ਪੰਜਾਬੀ'],['od-IN','ଓଡ଼ିଆ']])
+  $('dubLang').add(new Option(name,id));
+function keepRecording(blob,text) {
+  spoken=blob&&{blob};
+  $('dubBox').hidden=!blob;
+  $('dubNote').textContent='';
+  $('dubAudio').hidden=true;
+  $('dubAudio').removeAttribute('src');
+  $('dub').disabled=false;
+  if (!blob) return;
+  const said=speechLanguage([text]), own=voices[lang()];
+  $('dubLang').value=own!==said?own:said==='en-IN'?'hi-IN':'en-IN';
+}
+$('dub').onclick=async ()=>{
+  const job=spoken;
+  if (!job) return;
+  // A new recording or a cleared form makes this answer stale.
+  const stale=()=>spoken!==job;
+  $('dub').disabled=true;
+  $('dubAudio').hidden=true;
+  $('dubNote').textContent='Dubbing with Content Studio. This takes about a minute. Sarvam keeps dubbing jobs and their audio.';
+  try {
+    const made=await api('dub',job.blob,$('dubLang').value);
+    for (let i=0;i<40;i++) {
+      await new Promise(next=>setTimeout(next,5000));
+      if (stale()) return;
+      const got=await api('dubbed',{job:made.job});
+      if (stale()) return;
+      if (got.done) {
+        $('dubAudio').src='data:audio/wav;base64,'+got.audio;
+        $('dubAudio').hidden=false;
+        $('dubNote').textContent='Dubbed by Content Studio in a preset voice. It is a translation, so check amounts against the transcript.';
+        return;
+      }
+    }
+    throw Error('Dubbing is taking too long. It was not sent again.');
+  } catch(e) {if (!stale()) $('dubNote').textContent=e.message;}
+  finally {if (!stale()) $('dub').disabled=false;}
 };
 async function startRecording() {
   dialog.close();
   stopAudio();
   busy(true,'Waiting for microphone…');
-  let stream, timer, counter;
+  let stream, timer, counter, started;
   const control=$('record'), label=control.querySelector('span');
   const finish=()=>{
     clearTimeout(timer);
@@ -468,31 +565,37 @@ async function startRecording() {
     const pieces=[];
     const type=['audio/webm','audio/mp4','audio/ogg'].find(m=>MediaRecorder.isTypeSupported(m));
     if(!type) throw Error();
-    recorder=new MediaRecorder(stream,{mimeType:type});
+    // 32 kbps is clear for speech and keeps 3 minutes under 1 MB.
+    recorder=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:32000});
     recorder.ondataavailable=e=>pieces.push(e.data);
     recorder.onerror=()=>{
       recorder.onstop=null;
       finish();busy(false);notify('The recording failed. Try typing your pitch instead.');
     };
     recorder.onstop=async ()=>{
+      const seconds=(performance.now()-started)/1000;
       finish();
-      busy(true,'Transcribing…');
+      busy(true,seconds>25?'Transcribing a long recording…':'Transcribing…');
       try {
-        const res=await api('transcribe',new Blob(pieces,{type}));
+        const blob=new Blob(pieces,{type});
+        const res=await api('transcribe',blob,'',seconds);
         $('pitch').value=res.text;
         updateInputs();
+        // Dubbing is billed by the minute, so it is offered for recordings of up to a minute.
+        keepRecording(seconds<=60?blob:null,res.text);
         notify('Review the transcript and correct any misheard amounts before checking.');
       } catch(e) {notify(e.message);}
       finally {busy(false);}
     };
     recorder.start();
-    let seconds=25;
+    started=performance.now();
+    let seconds=180;
     busy(true,'Recording…');
     control.disabled=false;
     control.classList.add('recording');
-    label.textContent='Stop · 25s';
+    label.textContent='Stop · 180s';
     counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
-    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},25000);
+    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},180000);
   } catch {
     finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
   }
