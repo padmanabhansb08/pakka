@@ -35,7 +35,7 @@ Code reads these figures and does the sum. No model is involved. If a figure is 
 
 ## Your language
 
-Speak or type the promise in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu, while the paper stays in English. Under a quoted line, **Translate this line** reads it in your language. The original line stays the evidence, and a translation that changes or loses an amount is not shown.
+Speak or type the promise in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu, while the paper stays in English. Or type it in Assamese: speech in Assamese has not been tried, **Listen** does not read it, and a short Assamese sentence without ৰ or ৱ is taken for Bengali. Under a quoted line, **Translate this line** reads it in your language. The original line stays the evidence, and a translation that changes or loses an amount is not shown.
 
 The page is available in English, Hindi and Tamil. The Hindi and Tamil wording has not yet been checked by a fluent speaker.
 
@@ -43,7 +43,7 @@ The page is available in English, Hindi and Tamil. The Hindi and Tamil wording h
 
 <img src="docs/screens/in-writing.png" width="560" alt="A Hindi message to the agent. It lists three promises, quotes the lines of the document that contradict two of them, asks where the third is written, and says the decision will follow the written reply. Buttons: Open in WhatsApp, Copy message.">
 
-A verdict alone does not protect anyone. Bareeki turns every contradicted, missing or unclear promise into one polite message, with the exact promise and the exact line. It is written in the language of the pitch: English or one of the ten above. The wording for Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia and Punjabi came from Sarvam Translate, and no fluent speaker has checked it.
+A verdict alone does not protect anyone. Bareeki turns every contradicted, missing or unclear promise into one polite message, with the exact promise and the exact line. It is written in the language of the pitch: English or one of the eleven above. The wording for Assamese, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia and Punjabi came from Sarvam Translate, and no fluent speaker has checked it.
 
 Code builds the message from checked text. No model writes it, so an amount cannot change on the way. You can edit it, and only you can send it.
 
@@ -93,7 +93,8 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 55 correct, 3 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 173 passing |
+| Two typed Assamese pitches, five promises, against English terms, through the real API | All five gave the expected verdicts and lines |
+| Project tests, offline | 178 passing |
 
 Before Clef was added as a second judge, the same 58 gave 57 correct, 1 sent to review and 0 wrong. There was no wrong verdict for Clef to catch, and it sent one true contradiction to review: "There is no penalty for closing early" against a foreclosure charge. The other extra review came from Prism scoring just under its threshold on that run.
 
