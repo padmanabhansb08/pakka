@@ -12,6 +12,23 @@ const formats = {
   transcribe: { 'audio/webm':'webm', 'audio/mp4':'mp4', 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/mpeg':'mp3' }
 };
 
+// GitHub only offers the demo video as a download, so the app serves it. Phones ask for parts.
+async function video(req, res) {
+  const body = await readFile(new URL('./docs/demo.mp4',import.meta.url));
+  const last = body.length - 1;
+  const [, from = '', to = ''] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '') || [];
+  let start = 0, end = last;
+  const headers = {'Content-Type':'video/mp4','Accept-Ranges':'bytes'};
+  if (from || to) {
+    start = from ? Number(from) : Math.max(0, body.length - Number(to));
+    if (from && to) end = Math.min(Number(to), last);
+    if (start > end) { res.writeHead(416,{'Content-Range':'bytes */'+body.length}); return res.end(); }
+    headers['Content-Range'] = 'bytes '+start+'-'+end+'/'+body.length;
+  }
+  res.writeHead(headers['Content-Range']?206:200,{...headers,'Content-Length':end-start+1});
+  res.end(body.subarray(start,end+1));
+}
+
 async function bodyOf(req, max) {
   let size = 0;
   const parts = [];
@@ -66,6 +83,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
         return res.end(body);
       }
+      if (req.method === 'GET' && path === '/demo.mp4') return await video(req,res);
       if (req.method === 'GET' && path === '/api/status') return json(200,{configured:!!key,...(publicHost && key ? {startLive:true} : {})});
       const id = /^\/api\/(check|document|transcribe|speak|translate)$/.exec(path)?.[1];
       if (req.method !== 'POST' || !id) throw new Problem('Not found.',404);
