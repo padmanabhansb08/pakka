@@ -29,7 +29,7 @@ export function pcmSamples(base64) {
 // on: { state(name), said(who, text), ended(message) }
 export async function startCall({ url, variables, stream, on }) {
   const context = new AudioContext(), playing = new Set();
-  let socket, next = 0, ready = false, over = false, pending = [];
+  let socket, next = 0, started = false, ready = false, over = false, pending = [];
   const send = message => { if (socket?.readyState === 1) socket.send(JSON.stringify({ origin:'client', timestamp:Date.now() / 1000, ...message })); };
   const hush = () => { for (const s of playing) try { s.stop(); } catch {} playing.clear(); next = 0; };
   const end = (message = '') => {
@@ -60,13 +60,14 @@ export async function startCall({ url, variables, stream, on }) {
     silent.gain.value = 0;
     context.createMediaStreamSource(stream).connect(mic).connect(silent).connect(context.destination);
     mic.port.onmessage = event => {
-      if (!ready || over) return;
+      // Sarvam says it is connected only after it starts hearing the caller, so audio cannot wait for that.
+      if (!started || over) return;
       pending.push(...shrink(event.data));
       while (pending.length >= 480) send({ type:'client.media.audio_chunk', audio_base64:pcmBase64(pending.splice(0, 480)), format:'audio/wav', sample_rate:RATE });
     };
     socket = new WebSocket(url);
   } catch (err) { end('The call could not start. Check your microphone and try again.'); return () => {}; }
-  socket.onopen = () => send({ type:'client.action.interaction_start', agent_variables:variables });
+  socket.onopen = () => { send({ type:'client.action.interaction_start', agent_variables:variables }); started = true; };
   socket.onmessage = event => {
     let m;
     try { m = JSON.parse(event.data); } catch { return; }

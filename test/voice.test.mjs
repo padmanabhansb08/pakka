@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { sarvam } from '../sarvam.mjs';
 import { makeServer } from '../server.mjs';
 import { voiceFrom } from '../voice.mjs';
-import { downsampler, pcmBase64, pcmSamples } from '../public/call.mjs';
+import { downsampler, pcmBase64, pcmSamples, startCall } from '../public/call.mjs';
 
 const voice = { org:'o', workspace:'w', app:'a', key:'voice-key' };
 const none = async () => {};
@@ -51,4 +51,28 @@ test('the voice socket is offered and allowed only when calls are set up', async
     assert.equal(response.headers.get('content-security-policy').includes('wss://*.sarvam.ai'), !!setup);
     server.close();
   }
+});
+
+// Sarvam sends "interaction_connected" only once the caller's audio arrives. Waiting for it
+// before sending any audio left every call stuck on "Connecting".
+test('the caller is sent as soon as the socket opens, without waiting to be told it is connected', async () => {
+  const sent = [], states = [];
+  let socket, mic;
+  const node = () => ({ gain:{}, connect:next => next });
+  globalThis.AudioContext = class { sampleRate = 16000; currentTime = 0; destination = {}; audioWorklet = { addModule:async () => {} };
+    async resume() {} async close() {} createGain() { return node(); } createMediaStreamSource() { return node(); } };
+  globalThis.AudioWorkletNode = class { port = {}; constructor() { mic = this; } connect(next) { return next; } };
+  globalThis.WebSocket = class { readyState = 0; constructor() { socket = this; } send(text) { sent.push(JSON.parse(text)); } close() { this.readyState = 3; } };
+  const end = await startCall({ url:'wss://apps.sarvam.ai/c', variables:{ open_points:'p' }, stream:{ getTracks:() => [] },
+    on:{ state:name => states.push(name), said() {}, ended() {} } });
+  const speak = () => mic.port.onmessage({ data:new Array(480).fill(0) });
+  speak();
+  assert.equal(sent.length, 0, 'nothing before the socket opens');
+  socket.readyState = 1; socket.onopen(); speak();
+  assert.deepEqual(sent.map(m => m.type), ['client.action.interaction_start', 'client.media.audio_chunk']);
+  assert.deepEqual(states, []);
+  socket.onmessage({ data:JSON.stringify({ type:'server.action.interaction_connected' }) });
+  assert.deepEqual(states, ['live']);
+  end(); speak();
+  assert.equal(sent.at(-1).type, 'client.action.interaction_end');
 });
