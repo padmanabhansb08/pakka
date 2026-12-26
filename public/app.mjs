@@ -71,10 +71,11 @@ function busy(flag, text='') {
   $('check').querySelector('span').textContent = flag?text:'Check promises';
   if (flag) notify();
 }
-async function api(id,data,language='') {
+async function api(id,data,language='',seconds=0) {
   if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
   const headers={'X-Pakka-Consent':'yes'};
   if (language) headers['X-Pakka-Language']=language;
+  if (seconds) headers['X-Pakka-Seconds']=String(seconds);
   if (!(data instanceof Blob)) {
     headers['Content-Type']='application/json';
     data=JSON.stringify(data);
@@ -408,16 +409,16 @@ $('upload').onclick=()=>{
 
 $('record').onclick=()=>{
   if(recorder?.state==='recording') { recorder.stop();return; }
-  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4 in Sarvam mode. In the local demo, type or paste what you heard.',
+  if(!live) return modal('Record a pitch','Voice transcription uses Saaras v4, or Sarvam Dictate for a long recording, in Sarvam mode. In the local demo, type or paste what you heard.',
     button('Analysis settings','black',modeDialog),button('Type the pitch','mini',()=>{dialog.close();$('pitch').focus();}));
-  modal('Record up to 25 seconds','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch.',
+  modal('Record up to 3 minutes','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch. A recording over 25 seconds takes a little longer.',
     button('I have permission · Start recording','black',startRecording));
 };
 async function startRecording() {
   dialog.close();
   stopAudio();
   busy(true,'Waiting for microphone…');
-  let stream, timer, counter;
+  let stream, timer, counter, started;
   const control=$('record'), label=control.querySelector('span');
   const finish=()=>{
     clearTimeout(timer);
@@ -433,17 +434,19 @@ async function startRecording() {
     const pieces=[];
     const type=['audio/webm','audio/mp4','audio/ogg'].find(m=>MediaRecorder.isTypeSupported(m));
     if(!type) throw Error();
-    recorder=new MediaRecorder(stream,{mimeType:type});
+    // 32 kbps is clear for speech and keeps 3 minutes under 1 MB.
+    recorder=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:32000});
     recorder.ondataavailable=e=>pieces.push(e.data);
     recorder.onerror=()=>{
       recorder.onstop=null;
       finish();busy(false);notify('The recording failed. Try typing your pitch instead.');
     };
     recorder.onstop=async ()=>{
+      const seconds=(performance.now()-started)/1000;
       finish();
-      busy(true,'Transcribing…');
+      busy(true,seconds>25?'Transcribing a long recording…':'Transcribing…');
       try {
-        const res=await api('transcribe',new Blob(pieces,{type}));
+        const res=await api('transcribe',new Blob(pieces,{type}),'',seconds);
         $('pitch').value=res.text;
         updateInputs();
         notify('Review the transcript and correct any misheard amounts before checking.');
@@ -451,13 +454,14 @@ async function startRecording() {
       finally {busy(false);}
     };
     recorder.start();
-    let seconds=25;
+    started=performance.now();
+    let seconds=180;
     busy(true,'Recording…');
     control.disabled=false;
     control.classList.add('recording');
-    label.textContent='Stop · 25s';
+    label.textContent='Stop · 180s';
     counter=setInterval(()=>label.textContent='Stop · '+Math.max(0,--seconds)+'s',1000);
-    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},25000);
+    timer=setTimeout(()=>{if(recorder?.state==='recording') recorder.stop();},180000);
   } catch {
     finish();busy(false);notify('Could not start the microphone. Check permissions or type the sales pitch.');
   }
