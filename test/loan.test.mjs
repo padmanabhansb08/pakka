@@ -90,3 +90,38 @@ test('insurance priced without the word premium is still disclosed', () => {
     assert.deepEqual(loanStory(terms + line).notes, ['other'], line);
   assert.deepEqual(loanStory(terms + 'Insurance cover of ₹5,00,000 is included at no cost.').notes, []);
 });
+test('figures written together in one sentence are read', () => {
+  const F = 'Processing fee: ₹2,000';
+  for (const terms of [
+    'The loan amount of ₹1,00,000 is repayable in 12 monthly instalments of ₹8,885.\n' + F,
+    'Loan amount of Rs. 1,00,000 shall be repaid in 12 equated monthly instalments of Rs. 8,885 each.\n' + F,
+    'Processing fee of ₹2,000 on a loan amount of ₹1,00,000.\nEMI: ₹8,885\nTenure: 12 months',
+    'Loan amount ₹1,00,000 with a processing fee of ₹2,000 and EMI of ₹8,885 for 12 months.',
+    'Your personal loan of ₹1,00,000 is repayable in 12 EMIs of ₹8,885.\n' + F,
+    'Loan amount ₹1,00,000 with processing fee of 2% and 12 EMIs of ₹8,885.',
+    'लोन राशि ₹1,00,000 है और मासिक किस्त ₹8,885 है और अवधि 12 महीने है।\n' + F,
+    'கடன் தொகை ₹1,00,000 மற்றும் மாதத் தவணை ₹8,885, 12 தவணைகள்.\n' + F
+  ]) assert.deepEqual(values(terms), full, terms);
+});
+test('a sentence whose amounts cannot all be placed gives no story', () => {
+  const rest = 'Processing fee: ₹2,000\nEMI: ₹8,885\nTenure: 12 months';
+  for (const terms of [
+    '₹1,00,000 loan amount ₹2,000 processing fee ₹8,885 EMI for 12 months',
+    'Loan amount ₹1,00,000 and EMI ₹8,885 and ₹9,100 for 12 months\nProcessing fee: ₹2,000',
+    'Loan amount of ₹1,00,000 or more is repayable in 12 instalments of ₹8,885.\nProcessing fee: ₹2,000',
+    'The processing fee on the loan amount of ₹1,00,000 is ₹2,000.\nEMI: ₹8,885\nTenure: 12 months',
+    'EMI on loan amount: ₹8,885\nProcessing fee: ₹2,000\nTenure: 12 months',
+    'A top-up loan of ₹50,000 is available.\n' + rest,
+    'A top-up loan of ₹50,000, repayable in 6 months, is available.\n' + rest,
+    'Your old loan of ₹40,000 will be closed and repaid.\n' + rest,
+    'Your old loan of ₹40,000 is repaid in full.\n' + rest
+  ]) assert.equal(loanStory(terms).story, null, terms);
+});
+test('a total is never read as the monthly instalment', () => {
+  const base = 'Loan amount: ₹1,00,000\nProcessing fee: ₹2,000\nTenure: 24 months\n';
+  for (const line of ['Total interest paid through EMIs: ₹12,000', 'Total of all EMIs: ₹1,12,000',
+    'Sum of all instalments: ₹1,12,000', 'Interest paid through EMIs: ₹12,000', 'कुल किस्त भुगतान: ₹1,12,000'])
+    assert.equal(loanStory(base + line).story, null, line);
+  // "Total" next to a count of instalments is not a total amount.
+  assert.ok(loanStory(base + 'EMI ₹4,700. Total 24 instalments.').story);
+});

@@ -15,6 +15,11 @@ const fields = {
 // "A fee of ₹2,000 is deducted from the loan amount" names the loan amount without stating it.
 // It does state it when an amount follows, as in "from the loan amount of ₹1,00,000".
 const takenFrom = /(?<![a-z])(?:from|against|out\s+of)\s+(?:(?:the|your|this)\s+)?(?:(?:sanctioned|approved|disbursed)\s+)?(?:loan|sanction(?:ed)?|principal|financed?)\s*(?:loan\s*)?amount(?!\s*(?:(?:of|is)\s*|[=(]\s*)?(?:₹|rs\.?|inr|rupees|\d))|(?:लोन|ऋण|कर्ज|क़र्ज़)\s*(?:की\s*)?(?:राशि|रकम)\s*(?:में\s*)?से(?![\p{L}\p{M}])|கடன்\s*தொகையில(?:ி|்\s*இ)ருந்து/gu;
+// "Your loan of ₹1,00,000 is repayable in 12 EMIs" states the loan amount. It counts only when
+// the repayment follows at once, and never for an old, existing or top-up loan.
+const loanOf = /(?<!(?:old|previous|earlier|existing|current|another|other|second|up)\s)(?<![a-z])loan\s+of(?=\s*(?:₹|rs\.?|inr)\s*\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:lakhs?|lacs?))?\s+(?:(?:is|will\s+be|shall\s+be)\s+)?(?:repayable|repaid|to\s+be\s+repaid)\s+(?:in|over|through)\s)/u;
+// "Total interest paid through EMIs: ₹12,000" is not the EMI. "Total 12 instalments" is a count.
+const totalled = /(?:(?<![a-z])(?:total|sum|aggregate|interest\s+(?:paid|payable|component))(?![a-z])|कुल|மொத்த)[^\d₹;।.,:|]*?(?:(?<![a-z])(?:e[mp]is?|instal?lments?)(?![a-z])|किस्त|किश्त|தவணை)/u;
 const otherCharge = /(?:document(?:ation)?|login|stamp|insurance|valuation|legal|administrative|admin|convenience|application|file)\s*(?:\w+\s*)?(?:fees?|charges?|premium|duty)|insurance\s*(?:of|[:|=–-])\s*(?:₹|rs\.?|inr)/u;
 const COUNT = /(?<![\p{L}\p{N}.,₹])(\d{1,3})\s*(?:equal\s*|equated\s*)?(?:monthly\s*)?(?:instal|emis?(?![a-z])|मासिक\s*किस्त|किस्त|किश्त|தவணை|மாதத்\s*தவணை)|[x×]\s*(\d{1,3})(?!\s*[%\d.,])|(?:number|no\.?)\s*of\s*(?:instal?lments|e[mp]is)\s*[:|=-]?\s*(\d{1,3})(?![\d.,])/u;
 // "Nil" must be the whole answer. "Will not be waived" and "वापस नहीं होगा" are not free.
@@ -29,9 +34,35 @@ const labelUnit = /\((?:in\s+)?(?:₹|rs\.?|inr|rupees)\)/u;
 // "2.1 A fee of ₹2,000": the clause number is not an amount.
 const body = text => plain(text).replace(/^\s*(?:\(?\d{1,2}(?:\.\d{1,2})*[.)]?|[•*–-])\s+(?=\p{L})/u, '');
 
+// Only these may stand between a label and its own amount, as in "EMI of ₹8,885".
+const joins = /^\s*(?:\([^()\d]*\)\s*)?(?:(?:amount|of|is|at|be|will|है|की|का)(?![\p{L}\p{M}])\s*|[:|=–—-]\s*)*$/u;
+const money = ['principal', 'fee', 'payment'];
+
+// For a row naming two or more figures, returns the row as each one should see it: with every
+// amount that is not its own blanked out. Returns null unless every rupee amount has exactly
+// one label directly in front of it.
+function placed(row) {
+  const labels = money.flatMap(name => [...row.matchAll(new RegExp(fields[name].source + '[\\p{L}\\p{M}]*', 'gu'))]
+    .map(m => ({ name, start:m.index, end:m.index + m[0].length })));
+  if (new Set(labels.map(l => l.name)).size < 2) return null;
+  const amounts = read(row).amounts.filter(a => a.unit === '₹' || a.unit === '%' || !a.unit && !a.length && a.value > 0 && labelUnit.test(row));
+  if (!amounts.some(a => a.unit !== '%')) return null;
+  for (const a of amounts) {
+    const near = labels.filter(l => l.end <= a.start && joins.test(row.slice(l.end, a.start)));
+    // In "EMI on loan amount: ₹8,885" the colon belongs to the whole phrase, not the last label.
+    const phrase = near.some(l => /(?:^|\s)(?:on|for)\s+(?:(?:a|the|your)\s+)?$/.test(row.slice(0, l.start)) && /[:|=–—-]/.test(row.slice(l.end, a.start)));
+    const names = new Set(near.map(l => l.name));
+    if (names.size === 1 && !phrase) a.owner = near[0].name;
+    else if (a.unit !== '%') return null;
+  }
+  return Object.fromEntries(money.map(name => [name, amounts.filter(a => a.owner !== name)
+    .reduce((text, a) => text.slice(0, a.start) + ' '.repeat(a.end - a.start) + text.slice(a.end), row)]));
+}
+
 function candidates(name, text, row) {
   const { amounts } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
-  const doubtful = conditional.test(row); // The whole row, so a split never drops a condition.
+  // The whole row, so a split never drops a condition.
+  const doubtful = conditional.test(row) || name === 'payment' && totalled.test(row);
   if (name === 'months') {
     const counted = COUNT.exec(text), lengths = amounts.map(a => /^(\d+)mo$/.exec(a.length || '')?.[1]).filter(Boolean).map(Number);
     return [...new Set([...(counted ? [Number(counted[1] ?? counted[2] ?? counted[3])] : []), ...lengths])].map(value => ({ value, vague:doubtful }));
@@ -49,15 +80,18 @@ function candidates(name, text, row) {
 // Returns { found, missing, unclear, notes }. "found" is complete only if the other lists are empty.
 export function loanFacts(terms) {
   const found = {}, missing = [], unclear = [], notes = [];
-  const rows = linesOf(terms).map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean));
+  const rows = linesOf(terms).map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean))
+    .map(row => {
+      const clean = row.clean.replace(takenFrom, ' ').replace(loanOf, 'loan amount of');
+      return { ...row, clean, own:placed(clean) };
+    });
   for (const name of Object.keys(fields)) {
     const other = Object.keys(fields).filter(x => x !== name && x !== 'months');
-    const stated = name === 'principal' ? rows.map(row => ({ ...row, clean:row.clean.replace(takenFrom, ' ') })) : rows;
-    const hits = stated.filter(row => fields[name].test(row.clean)).flatMap(row => {
+    const hits = rows.filter(row => fields[name].test(row.clean)).flatMap(row => {
       // One row may state two figures, as in "Loan amount ₹1,00,000, processing fee ₹2,000".
       const parts = row.clean.split(/[;।]|,\s+|\.\s+/u);
       const own = parts.filter(p => fields[name].test(p));
-      const scope = name !== 'months' && other.some(x => fields[x].test(row.clean)) && own.length ? own.join(' ; ') : row.clean;
+      const scope = row.own?.[name] ?? (name !== 'months' && other.some(x => fields[x].test(row.clean)) && own.length ? own.join(' ; ') : row.clean);
       return candidates(name, scope, row.clean).map(c => ({ ...c, line:row.line, quote:row.text.trim() }));
     });
     if (!hits.length) { missing.push(name); continue; }
