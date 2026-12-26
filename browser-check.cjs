@@ -127,7 +127,10 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     await first.goto('http://127.0.0.1:'+live.address().port);await first.locator('.result').first().waitFor();
     assert.ok((await first.locator('#own').boundingBox()).y<844);
     assert.ok((await first.locator('#writing').boundingBox()).y<(await first.locator('#askBox').boundingBox()).y);
-    assert.ok(await first.evaluate(()=>{const m=document.getElementById('message');return m.scrollHeight<=m.clientHeight+2;}),'the message is shown whole');
+    assert.ok(await first.evaluate(()=>{
+      const box=id=>document.getElementById(id).getBoundingClientRect();
+      return box('copy').bottom<=box('message').top && box('whatsapp').bottom<=box('message').top;
+    }),'sharing actions precede the compact editor');
     assert.match(await first.textContent('#loanCost small'),/from lines 1, 2, 3\./);
     await first.click('#own');
     assert.equal(await first.inputValue('#pitch'),'');
@@ -161,6 +164,19 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     await failing('no network',async(page,context)=>{
       await context.setOffline(true);await check(page);
       await says(page,'^Could not reach the server, so check your connection');
+    });
+    await failing('a stalled check times out and unlocks the form',async page=>{
+      await page.route('**/api/check',async route=>{
+        await new Promise(resolve=>setTimeout(resolve,400));
+        await route.fulfill({json:[]});
+      });
+      await check(page);
+      await says(page,'Request timed out');
+      assert.ok(await page.isEnabled('#check'));
+      assert.ok(!await page.isVisible('#progress'));
+    },()=>{
+      const timeout=AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout=ms=>timeout(ms===120000?100:ms);
     });
     await failing('too many requests',async page=>{
       await page.route('**/api/check',r=>r.fulfill({status:429,json:{error:'Too many requests from you, so wait a few minutes and try again.'}}));
@@ -216,6 +232,89 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
       assert.ok(!await page.isVisible('#practise'));
       await page.fill('#pitch',typed[0]);await page.fill('#terms',typed[1]);
     });
+    const review=await browser.newPage({viewport:{width:900,height:900},reducedMotion:'reduce'});
+    const site='http://127.0.0.1:'+server.address().port;
+    await review.route('**/api/status',async route=>{
+      await new Promise(resolve=>setTimeout(resolve,2100));
+      await route.fulfill({json:{configured:true,startLive:true}});
+    });
+    await review.goto(site);
+    await review.fill('#pitch','My early input');
+    await review.waitForResponse('**/api/status');
+    await review.waitForLoadState('networkidle');
+    assert.equal(await review.inputValue('#pitch'),'My early input');
+    await review.unroute('**/api/status');
+    await review.reload();
+    await review.locator('a.lineTitle').first().click();
+    assert.match(await review.locator('#terms').evaluate(field=>
+      field.value.slice(field.selectionStart,field.selectionEnd)),/₹2,000/);
+    await review.click('#returnToClaim');
+    assert.ok(await review.locator('a.lineTitle').first().evaluate(link=>link===document.activeElement));
+    await review.click('#expandDraft');
+    assert.equal(await review.getAttribute('#expandDraft','aria-expanded'),'true');
+    await review.fill('#message','Keep my draft');
+    await review.click('#check');
+    assert.equal(await review.inputValue('#message'),'Keep my draft');
+    await review.fill('#pitch','There’s no processing fee.');
+    await review.click('#check');
+    assert.ok(await review.isVisible('#draftWarning'));
+    await review.click('#regenerate');
+    assert.match(await review.inputValue('#message'),/processing fee/);
+    await review.reload();
+    await review.locator('.result summary').nth(1).click();
+    await review.selectOption('#lang','hi');
+    assert.equal(await review.locator('.result[open]').count(),2);
+    await review.click('#filters .missing');
+    await review.setViewportSize({width:390,height:844});
+    await review.click('#filters .all');
+    assert.equal(await review.locator('.result').count(),3);
+    await review.click('#check');
+    assert.ok(await review.evaluate(()=>{
+      const heading=document.activeElement;
+      return heading.id==='reportTitle' && heading.offsetHeight>10 &&
+        document.querySelector('.reportHead').getBoundingClientRect().top>=0;
+    }));
+    await review.click('#own');
+    await review.click('#check');
+    assert.equal(await review.getAttribute('#pitch','aria-invalid'),'true');
+    assert.ok(await review.isVisible('#termsError'));
+    assert.equal(await review.evaluate(()=>document.activeElement.id),'pitch');
+    await review.keyboard.press('Tab');
+    assert.equal(await review.evaluate(()=>document.activeElement.id),'upload');
+    await review.close();
+    passed++;console.log('PASS startup, drafts, filters and mobile focus');
+
+    const upload=await browser.newPage();
+    await upload.route('**/api/status',r=>r.fulfill({json:{configured:true,startLive:true}}));
+    await upload.route('**/api/document',r=>r.fulfill({json:{text:typed[1]}}));
+    await upload.goto(site);
+    await upload.waitForSelector('#mode.live');
+    const png=await upload.screenshot({clip:{x:0,y:0,width:8,height:8}});
+    await upload.click('#upload');
+    await upload.setInputFiles('#dialog input[type=file]',{name:'terms.png',mimeType:'image/png',buffer:png});
+    await upload.click('#dialog button.black');
+    await upload.waitForSelector('#attachment');
+    await upload.focus('#terms');
+    await upload.keyboard.press('Control+End');
+    await upload.keyboard.type(' Added.');
+    const requests=[];
+    await upload.route('**/api/check',async route=>{
+      requests.push(route.request().postDataJSON());
+      if(requests.length===2) await new Promise(resolve=>setTimeout(resolve,350));
+      await route.fulfill({json:[{claim:'No processing fee',verdict:'contradicted',line:1,quote:typed[1]}]});
+    });
+    await upload.click('#check');
+    await upload.waitForSelector('.result.contradicted');
+    assert.match(requests[0].photo,/^data:image/);
+    await upload.fill('#terms','A different document.');
+    const [replacement]=await Promise.all([upload.waitForRequest('**/api/check'),upload.click('#check')]);
+    assert.ok(!replacement.postDataJSON().photo);
+    await upload.fill('#terms','Replacement while waiting.');
+    await upload.waitForTimeout(500);
+    assert.equal(await upload.locator('.result').count(),0);
+    assert.ok(await upload.isEnabled('#check'));
+    await upload.close();
+    passed++;console.log('PASS photo retention, replacement and stale check');
     live.close();
   } finally {await browser.close();server.close();}
   console.log(passed+' passed, '+failed+' failed');

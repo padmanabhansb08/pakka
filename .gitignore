@@ -12,3 +12,5 @@ artifacts/
 *.jpeg
 .DS_Store
 !docs/screens/*.png
+/frontend defects.md
+/astra.md
