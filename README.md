@@ -23,6 +23,14 @@ Use fictional or redacted text only. Checks, files and recordings go to Sarvam.
 | --- | --- |
 | <img src="docs/screens/tamil-phone.png" width="280" alt="The Tamil sample on a phone: one promise contradicted, one supported and one not mentioned"> | <img src="docs/screens/calculator.png" width="520" alt="A loan of ₹1,00,000 with a ₹2,000 fee and 12 payments of ₹8,885 has an effective annual rate of 17.06%"> |
 
+## What the loan really costs
+
+When the terms state the loan amount, fee, EMI and number of months, the report opens with what you receive, what you repay and the real yearly rate. For the sample: receive ₹98,000, repay ₹1,06,620, 17.06% a year. Leave out the fee, and the same loan can be quoted as "6.62% flat".
+
+Code reads these figures and does the sum. No model is involved. If a figure is missing, conditional, or stated two ways, Bareeki says so and gives no number. GST, other charges and floating rates are pointed out, not added in.
+
+The page is available in English, Hindi and Tamil. The Hindi and Tamil wording has not yet been checked by a fluent speaker.
+
 ## Get it in writing
 
 <img src="docs/screens/in-writing.png" width="560" alt="A Hindi message to the agent. It lists three promises, quotes the lines of the document that contradict two of them, asks where the third is written, and says the decision will follow the written reply. Buttons: Open in WhatsApp, Copy message.">
@@ -63,7 +71,7 @@ flowchart TB
 | Check | Result |
 | --- | --- |
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
-| Project tests, offline | 103 passing |
+| Project tests, offline | 118 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. Real policies, photographed paper and noisy rooms have not been tested yet.
 

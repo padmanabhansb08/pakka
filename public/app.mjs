@@ -1,4 +1,6 @@
 import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest } from './core.mjs';
+import { loanStory } from './loan.mjs';
+import { startLanguage } from './i18n.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   down:'M6 9l6 6 6-6', add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
@@ -37,6 +39,7 @@ function icon(name, e=node('b')) {
   return e;
 }
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e.dataset.icon,e));
+const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
 const bundled = typeof offlineOnly !== 'undefined' || location.protocol === 'file:';
 let configured = false, live = false, report = [], filter = 'all', loading = false;
 let recorder = null, playback = null, dirty = false, sampleCost = [], unchecked = new Set(), current = 'custom', ran = '';
@@ -179,11 +182,41 @@ function show(items,note='') {
   filter='all';
   render();
   const request=writtenRequest(items,$('terms').value);
+  renderCost(true);
   $('writing').hidden=!request;
   $('message').value=request;
   linkMessage();
   busy(false);
 }
+// The real cost, worked out by code from the written terms. Nothing here comes from a model.
+const voices={en:'en-IN',hi:'hi-IN',ta:'ta-IN'};
+const costOf=()=>report.length?loanStory($('terms').value,voices[lang()]):null;
+function renderCost(fill) {
+  const box=$('loanCost'),got=costOf();
+  box.replaceChildren();
+  box.hidden=!got || !got.story && !(got.found.principal && got.found.payment);
+  if(box.hidden) return;
+  const title=node('h3','',got.story?'What this loan really costs':'Real cost not worked out');
+  title.id='loanCostTitle';
+  box.append(title);
+  box.classList.toggle('partial',!got.story);
+  if(!got.story) {
+    box.append(node('p','','The fee, EMI, loan amount or number of months is missing or unclear in these terms. Enter the amounts yourself in the loan cost calculator.'),
+      button('Open calculator','mini',()=>{$('calculator').open=true;$('calculator').scrollIntoView({block:'center'});}));
+    return;
+  }
+  const {story}=got,figures=node('div','figures');
+  for(const [label,value] of [['You receive',rupees.format(story.received)],['You repay',rupees.format(story.total)],['Real rate a year',(story.effective*100).toFixed(2)+'%']]) {
+    const f=node('span','',label);
+    f.append(node('strong','',value));
+    figures.append(f);
+  }
+  const text=node('p','',story.summary);
+  text.translate=false;
+  box.append(figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
+  if(fill && !typedCost().length) numbers(story.numbers);
+}
+const lang=startLanguage($('lang'),()=>renderCost(false));
 // Opening WhatsApp only fills in the text. The user picks the contact and sends it.
 function linkMessage() {
   const url='https://wa.me/?text='+encodeURIComponent($('message').value);
@@ -281,7 +314,6 @@ $('check').onclick=async ()=>{
   } catch(e) {notify(e.message);}
   finally {busy(false);}
 };
-const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
 function calculate() {
   const out=$('cost');
   out.replaceChildren();
@@ -413,7 +445,8 @@ $('speak').onclick=async ()=>{
     'hi-IN':{contradicted:'दस्तावेज़ इससे अलग बात कहता है',supported:'दस्तावेज़ इसकी पुष्टि करता है',missing:'दस्तावेज़ में इसका ज़िक्र नहीं है',review:'इसे खुद जाँच लें',ask:'एजेंट से पूछें'},
     'ta-IN':{contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்',ask:'முகவரிடம் கேளுங்கள்'}
   }[language] || {...labels,ask:'Ask the agent'};
-  const text=report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
+  const cost=loanStory($('terms').value,language).story;
+  const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
   notify();
   const fail=()=>{stopAudio();notify('Audio playback is unavailable. You can still expand each promise to read it.');};
