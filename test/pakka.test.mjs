@@ -146,10 +146,12 @@ test('the written request copies each promise and line exactly, in the language 
   assert.ok(text.includes('2. You said: “Free insurance”\nI could not find this'));assert.ok(text.includes('3. You said: “Low rate”\nThis is not clear'));
   assert.equal(text.includes('8,885'),false);
   assert.equal(writtenRequest([row('EMI is ₹8,885','supported',4)],terms),'');assert.equal(writtenRequest([],terms),'');
-  for(const [claim,start,said] of [['बीमा मुफ्त मिलेगा','नमस्ते','आपने कहा था'],['இலவசக் காப்பீடு உண்டு','வணக்கம்','நீங்கள் சொன்னது'],['బీమా ఉచితం','నమస్తే','మీరు చెప్పింది'],['বীমা বিনামূল্যে','Hello','You said']]) {
+  for(const [claim,start,said] of [['बीमा मुफ्त मिलेगा','नमस्ते','आपने कहा था'],['இலவசக் காப்பீடு உண்டு','வணக்கம்','நீங்கள் சொன்னது'],['బీమా ఉచితం','నమస్తే','మీరు చెప్పింది'],['বীমা বিনামূল্যে','নমস্কার','আপনি বলেছিলেন']]) {
     const local=writtenRequest([row(claim,'contradicted',4),row(claim,'missing'),row(claim,'review')],terms);
     assert.ok(local.startsWith(start)&&local.includes(said+': “'+claim+'”')&&local.includes('₹2,000 plus GST'),claim);assert.doesNotMatch(local,/undefined/);
   }
+  // Promises in two different scripts have no single language, so the letter is English.
+  assert.match(writtenRequest([row('বীমা বিনামূল্যে','missing'),row('Free insurance','missing')],terms),/^Hello\. Before I sign/);
   // A page number applies only after its heading.
   assert.match(writtenRequest([{claim:'No fee',verdict:'contradicted',line:1,quote:'Fee ₹5'}],'Fee ₹5'),/\(line 1\)/);
 });

@@ -4,7 +4,11 @@
 
 *Bareeki* (बारीकी) means fine detail. Say or type what a loan or insurance agent promised, add a photo of the paper, and see which promises are really there. Then send the agent a message asking them to confirm the rest in writing, before you sign. The pitch can be in Hindi and the paper in English.
 
-**[Try it live](https://pakka-0iod.onrender.com)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
+**[Try it live](https://pakka-0iod.onrender.com)** · **[Watch the demo (under a minute)](docs/demo.mp4)** · Save More Money track · [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
+
+<img src="docs/screens/cost-card.png" width="620" alt="What this loan really costs: you receive ₹1,47,000, you repay ₹1,74,000, a real rate of 18.09% a year. The same loan without the fee can be quoted as 8.00% flat.">
+
+*The agent said there was no fee. Code worked this out from a photo of a fictional loan sheet.*
 
 ![A Hindi sales pitch checked against a scanned English loan sheet. "No processing fee" is marked Contradicted, with the line that says Processing fee, upfront, ₹2,000. The EMI is Supported, free insurance is Not mentioned, and closing the loan free of charge is Contradicted.](docs/screens/hindi.png)
 *A Hindi pitch checked against a scanned English loan sheet. The lender is fictional. The results are real Sarvam output.*
@@ -29,13 +33,17 @@ When the terms state the loan amount, fee, EMI and number of months, the report 
 
 Code reads these figures and does the sum. No model is involved. If a figure is missing, conditional, or stated two ways, Bareeki says so and gives no number. GST, other charges and floating rates are pointed out, not added in.
 
+## Your language
+
+Speak or type the promise in Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu, while the paper stays in English. Under a quoted line, **Translate this line** reads it in your language. The original line stays the evidence, and a translation that changes or loses an amount is not shown.
+
 The page is available in English, Hindi and Tamil. The Hindi and Tamil wording has not yet been checked by a fluent speaker.
 
 ## Get it in writing
 
 <img src="docs/screens/in-writing.png" width="560" alt="A Hindi message to the agent. It lists three promises, quotes the lines of the document that contradict two of them, asks where the third is written, and says the decision will follow the written reply. Buttons: Open in WhatsApp, Copy message.">
 
-A verdict alone does not protect anyone. Bareeki turns every contradicted, missing or unclear promise into one polite message, with the exact promise and the exact line. It is written in English, Hindi, Tamil or Telugu to match the pitch, and in English for other languages.
+A verdict alone does not protect anyone. Bareeki turns every contradicted, missing or unclear promise into one polite message, with the exact promise and the exact line. It is written in the language of the pitch: English or one of the ten above. The wording for Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia and Punjabi came from Sarvam Translate, and no fluent speaker has checked it.
 
 Code builds the message from checked text. No model writes it, so an amount cannot change on the way. You can edit it, and only you can send it.
 
@@ -48,6 +56,7 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Sarvam 105B | Lists each promise and suggests a question for the agent |
 | Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
 | Bulbul v4 Flash | Reads the report aloud |
+| Sarvam Translate | Reads a quoted line in your language, on request |
 
 ```mermaid
 flowchart TB
@@ -60,6 +69,7 @@ flowchart TB
     R --> G{Confident, with a matching line?}
     G -->|yes| K[Report with the exact line]
     G -->|no| N[Needs review]
+    K --> T[Sarvam Translate reads a quoted line, on request]
     K --> W[Message asking the agent to confirm in writing]
     N --> W
 ```
@@ -71,51 +81,40 @@ flowchart TB
 | Check | Result |
 | --- | --- |
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
-| Project tests, offline | 118 passing |
+| One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
+| Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
+| Project tests, offline | 134 passing |
 
-The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. Real policies, photographed paper and noisy rooms have not been tested yet.
+The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
 ## Run it yourself
 
-1. Install [Node.js](https://nodejs.org) version 22.13 or newer. No other installs are needed.
+1. Install [Node.js](https://nodejs.org) version 22.13 or newer. There is nothing else to install.
 2. Download this repository and open a terminal in its folder.
-3. To use the live AI, copy `.env.example` to `.env` and put your Sarvam API key after `SARVAM_API_KEY=`. Never commit `.env`. Without a key, the app still runs in Demo mode.
+3. To use the live AI, create a key on [Indus](https://indus.sarvam.ai/key-management), copy `.env.example` to `.env` next to `server.mjs`, and put the key after `SARVAM_API_KEY=`. Never commit `.env` or paste the key into a chat. Without a key, the app still runs in Demo mode. In PowerShell you can create the file once like this:
+
+```powershell
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+```
+
 4. Start the app:
 
 ```sh
 npm start
 ```
 
-5. Open http://127.0.0.1:4173 and try the sample loan. Your own copy starts in Demo mode. For the live AI, select **Demo mode**, then **Enable Sarvam mode**.
+5. Open http://127.0.0.1:4173. Run this way, the server only accepts connections from this computer.
 
-Run `npm test` for the offline test suite. The rest of this README explains how evidence, the calculator, privacy and hosting work.
-
-## Start in two minutes
-
-Use Node.js 22.13 or newer. No dependencies or install step are required.
-
-```sh
-npm start
-```
-
-Open [Bareeki on this computer](http://127.0.0.1:4173). Run this way, the server only accepts connections from this computer. The app opens in **Demo mode** even if a key is available.
+The app opens in **Demo mode** even if a key is available. For the live AI, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present, so try a fictional example first to confirm account access and billing.
 
 1. Open the first contradiction. The sample loan deducts ₹2,000 despite a promise of no fee.
 2. Open the calculator. The borrower receives ₹98,000 and pays 12 instalments of ₹8,885. The total repayment is ₹1,06,620 and the cost is ₹8,620.
 3. Change the promised EMI to ₹7,000 and press **Check promises**. Open the second contradiction to see the promised and written amounts.
 4. Switch to **Life insurance** for a guaranteed return that the policy disclaims, or **Loan in Tamil** for a Tamil pitch and questions. Print the full report with the printer icon.
 
-These are fictional examples. The local checker recognises a small set of phrases against the included documents. For unfamiliar text, it only proposes possible lines for manual review. It cannot establish a custom document's meaning. Local playback requires a matching on-device browser voice.
+These are fictional examples. In Demo mode the local checker recognises a small set of phrases against the included documents. For unfamiliar text, it only proposes possible lines for manual review. It cannot establish a custom document's meaning. Local playback requires a matching on-device browser voice.
 
-## Enable real Sarvam calls
-
-Create a key on [Indus](https://indus.sarvam.ai/key-management). Copy `.env.example` to `.env` next to `server.mjs`. Put the key in `SARVAM_API_KEY` in that file, save it and restart the server. Never commit the key or paste it into a chat. In PowerShell you can create the file once with the command below.
-
-```powershell
-if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
-```
-
-Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch alone sends no user content. A configured key only establishes that a value is present. Try a fictional example first to confirm account access and billing.
+Run `npm test` for the offline test suite. The rest of this README explains how evidence, the calculator, privacy and hosting work.
 
 | Action | Sarvam product | Data sent when enabled |
 | --- | --- | --- |
@@ -124,6 +123,7 @@ Refresh the page, select **Demo mode**, then **Enable Sarvam mode**. The switch 
 | Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch, to list its promises and suggest questions |
 | Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
+| Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
 
 Text imports use your browser. Checks are limited to 1,600 pitch characters and 18,000 document characters, and live checks to 30 statements. Longer text stays in the box, with a warning, and cannot be checked until you shorten it. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
 
@@ -133,7 +133,7 @@ Sarvam 105B lists the promises. In testing it sometimes changed an amount while 
 
 A scan is accepted only if the job, and every page, has the status `completed` that [Sarvam documents](https://docs.sarvam.ai/doc-ai/parse/response-format). A missing or malformed status is rejected. Scanned tables are converted to one line per row, with cells separated by `|`, so a single fee or EMI row can be cited. Merged cells are repeated on each row they cover. OCR may misread numbers or tables. Multiple clauses can interact. A model can miss part of a sentence, select the wrong passage or be influenced by instructions inside the text. Generated follow-up questions can also be wrong. Verify the original. This is a document-reading aid and does not recommend products or establish legal rights.
 
-The calculator uses principal less the upfront deduction as the initial inflow. It solves for the monthly rate that discounts equal month-end payments to that amount, then computes `(1 + monthly rate)^12 - 1`. This estimate assumes no other payments, taxes, fees, refunds, delays or rate changes. The lender's disclosed APR may use different conventions. Custom loan values must be entered by hand. If the written terms change, amounts you typed stay, with a warning until each one is changed or confirmed.
+The calculator uses principal less the upfront deduction as the initial inflow. It solves for the monthly rate that discounts equal month-end payments to that amount, then computes `(1 + monthly rate)^12 - 1`. This estimate assumes no other payments, taxes, fees, refunds, delays or rate changes. The lender's disclosed APR may use different conventions. For your own text, the figures are filled from the written terms when each is stated once and plainly, and you can type them yourself. If the written terms change, amounts you typed stay, with a warning until each one is changed or confirmed.
 
 ## Verification
 

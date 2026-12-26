@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 const $ = id => document.getElementById(id);
@@ -110,11 +110,40 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file and Listen sends the report text. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text and Translate sends one quoted line. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
 $('help').onclick=about;
+// The cited line in the customer's language, on request. A Hindi pitch is often checked against
+// an English document that the customer cannot read.
+function translation(item) {
+  const own=speechLanguage([item.claim]), to=own==='en-IN'?voices[lang()]:own;
+  if(!live || item.quote.length>2000 || speechLanguage([item.quote])===to) return null;
+  const box=node('div','translation');
+  const done=()=>{
+    const text=node('p','',item.translated.text);
+    text.translate=false;
+    text.lang=to;
+    box.replaceChildren(text,node('small','','Machine translation by Sarvam. The original line above is the evidence.'));
+  };
+  if(item.translated?.to===to) {done();return box;}
+  const name=node('span','',new Intl.DisplayNames([to.replace('od-','or-')],{type:'language'}).of(to.replace('od-','or-').slice(0,2)));
+  name.translate=false;
+  const note=node('p','detailNote');
+  const ask=button('','mini',async ()=>{
+    ask.disabled=true;
+    note.textContent='';
+    try {
+      const {text}=await api('translate',{text:item.quote,language:to});
+      item.translated={to,text};
+      done();
+    } catch(e) {note.textContent=e.message;ask.disabled=false;}
+  });
+  ask.append(node('span','','Translate this line'),name);
+  box.append(ask,note);
+  return box;
+}
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
   details.open=open;
@@ -136,6 +165,8 @@ function renderItem(item,open) {
     else quote.textContent=item.quote;
     block.append(title,quote);
     evidence.append(block);
+    const reading=translation(item);
+    if(reading) evidence.append(reading);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
@@ -216,7 +247,7 @@ function renderCost(fill) {
   box.append(figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
   if(fill && !typedCost().length) numbers(story.numbers);
 }
-const lang=startLanguage($('lang'),()=>renderCost(false));
+const lang=startLanguage($('lang'),()=>{renderCost(false);if(report.length)render();});
 // Opening WhatsApp only fills in the text. The user picks the contact and sends it.
 function linkMessage() {
   const url='https://wa.me/?text='+encodeURIComponent($('message').value);
@@ -441,10 +472,7 @@ function stopAudio() {
 $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
-  const spoken={
-    'hi-IN':{contradicted:'दस्तावेज़ इससे अलग बात कहता है',supported:'दस्तावेज़ इसकी पुष्टि करता है',missing:'दस्तावेज़ में इसका ज़िक्र नहीं है',review:'इसे खुद जाँच लें',ask:'एजेंट से पूछें'},
-    'ta-IN':{contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்',ask:'முகவரிடம் கேளுங்கள்'}
-  }[language] || {...labels,ask:'Ask the agent'};
+  const spoken=spokenWords[language] || spokenWords['en-IN'];
   const cost=loanStory($('terms').value,language).story;
   const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');

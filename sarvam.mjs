@@ -1,7 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages } from './public/core.mjs';
+import { linesOf, splitPitch, reviewQuestion, sameLanguage, hasWords, limits, speechLanguages, speechLanguage } from './public/core.mjs';
 import { tableText } from './tables.mjs';
 import { sameTerms } from './terms.mjs';
+import { read } from './amounts.mjs';
 
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -32,12 +33,15 @@ const RETRY_WAITS = [1500, 4000];
 const LINES_PER_QUESTION = 200; // Prism accepts at most 255 options.
 
 const wordsOnly = text => (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
+const garbled = /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}]\p{Script=Latin}/u;
 // A follow-up question must not repeat the promise, change its amounts, currency, scale or
 // period, or switch language.
 export function questionProblem(question, claim, pitch = claim) {
   if (typeof question !== 'string' || !hasWords(question)) return 'empty';
   if (question.length > 180 || !question.trim().endsWith('?')) return 'format';
   if (wordsOnly(question) === wordsOnly(claim)) return 'repeated';
+  // A model can finish an Indian word in English letters, as in "ಪ್ರೊಸೆಸಿing".
+  if (garbled.test(question)) return 'garbled';
   if (!sameTerms(question, claim)) return 'terms';
   return sameLanguage(question, claim, pitch) ? '' : 'language';
 }
@@ -97,6 +101,21 @@ function splitJoined(part, found) {
     end = start + claim.length;
   }
   return end === part.length ? found : null;
+}
+
+// The numbers in a text, in any script, with any percent sign and unit of time. Indian languages
+// write endings straight onto a number, as in "12টি" or "₹8,885ના", so a space is put between.
+// A scale word such as "লাখ" is still read after the space.
+const figures = text => read(text.replace(/(\p{Nd})(?=(?!\p{Script=Latin})[\p{L}\p{M}])/gu, '$1 ')).amounts.map(a => {
+  const [, count, base = ''] = /^([\d.]+)([a-z]+)$/.exec(a.length || '') || [];
+  return { n:count ?? String(a.value), percent:a.unit === '%', base };
+}).sort((x, y) => x.n.localeCompare(y.n) || x.percent - y.percent);
+// "12 monthly instalments" may come back as "12 months", so a unit of time counts only when both
+// sides name one. Numbers and percentages must match exactly.
+export function sameFigures(text, translated) {
+  const before = figures(text), after = figures(translated);
+  return before.length === after.length && before.every((x, i) =>
+    x.n === after[i].n && x.percent === after[i].percent && (!x.base || !after[i].base || x.base === after[i].base));
 }
 
 export function decide(item, answer) {
@@ -172,16 +191,23 @@ export function sarvam(key, send = fetch, delay = wait) {
     validateText(data?.terms, limits.terms, 'the document text');
     const terms = data.terms;
     const lines = linesOf(terms);
-    const response = await api('/v2/chat/completions', {
-      model: 'sarvam-105b', reasoning_effort: null, temperature: 0, max_tokens: 1200,
-      response_format: claimList,
-      messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch})}]
-    });
+    const list = async () => {
+      const response = await api('/v2/chat/completions', {
+        model: 'sarvam-105b', reasoning_effort: null, temperature: 0, max_tokens: 1200,
+        response_format: claimList,
+        messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch})}]
+      });
+      try {
+        const found = JSON.parse(response?.choices?.[0]?.message?.content)?.claims;
+        return Array.isArray(found) ? found : [];
+      } catch { return []; }
+    };
     // The model can alter an amount while copying, skip a sentence or return cut-off
     // JSON. Use its text only for exact copies, and check the original sentence for the rest.
-    let claims;
-    try { claims = JSON.parse(response?.choices?.[0]?.message?.content)?.claims; } catch {}
-    if (!Array.isArray(claims)) claims = [];
+    // It sometimes answers with an English translation or nonsense, so ask once more.
+    const usable = found => found.some(c => typeof c?.claim === 'string' && splitPitch(pitch).some(part => locate(part, c.claim)));
+    let claims = await list();
+    if (!usable(claims)) claims = await list();
     const items = [];
     for (const part of splitPitch(pitch)) {
       const found = [];
@@ -273,5 +299,21 @@ export function sarvam(key, send = fetch, delay = wait) {
     if (!response?.audios?.[0]) throw new Problem('Speech was unavailable. Read the report below.',502);
     return {audio:response.audios[0]};
   }
-  return {check, document, transcribe, speak};
+  // Reads one quoted line in the customer's language. The original stays the evidence, and a
+  // translation that changes or loses an amount is not shown at all.
+  async function translate(data) {
+    // The clause number stays on the original line above, so it is not sent.
+    const text = validateText(data?.text, 2000, 'the line to translate').replace(/^\(?\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?=\p{L})/u, '');
+    const source = speechLanguage([text]);
+    if (!speechLanguages.includes(data.language) || data.language === source) throw new Problem('Choose a supported language.');
+    // In Indian lending "foreclosure" is closing a loan early. Unexplained, it is often
+    // translated as seizing or mortgaging property.
+    const input = text.replace(/\bfore-?closure\b/gi, 'early loan closure');
+    const response = await api('/translate', {input, source_language_code:source, target_language_code:data.language, model:'sarvam-translate:v1'});
+    const out = response?.translated_text;
+    if (typeof out !== 'string' || !out.trim() || !sameFigures(text, out))
+      throw new Problem('The translation could not be trusted with the amounts, so it is not shown. Read the original line.', 502);
+    return {text:out.trim()};
+  }
+  return {check, document, transcribe, speak, translate};
 }

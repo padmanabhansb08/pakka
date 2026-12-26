@@ -31,10 +31,14 @@ export const questions = {
 
 const scripts = { 'hi-IN':/\p{Script=Devanagari}/u, 'ta-IN':/\p{Script=Tamil}/u, 'te-IN':/\p{Script=Telugu}/u, 'bn-IN':/\p{Script=Bengali}/u,
   'kn-IN':/\p{Script=Kannada}/u, 'ml-IN':/\p{Script=Malayalam}/u, 'gu-IN':/\p{Script=Gujarati}/u, 'pa-IN':/\p{Script=Gurmukhi}/u, 'od-IN':/\p{Script=Oriya}/u };
-export const speechLanguages = ['en-IN', ...Object.keys(scripts)];
+export const speechLanguages = ['en-IN', ...Object.keys(scripts), 'mr-IN'];
+// Marathi shares Devanagari with Hindi. These words, and the letter ळ, tell it apart.
+const marathi = /ळ|(?<![\p{L}\p{M}])(?:आहे|आहेत|आणि|नाही)(?![\p{L}\p{M}])/u;
+const scriptOf = id => scripts[id === 'mr-IN' ? 'hi-IN' : id];
 // Use an Indian-language voice only when every promise is written in that script.
 export function speechLanguage(claims) {
-  return Object.keys(scripts).find(id => claims.length && claims.every(claim => scripts[id].test(claim))) || 'en-IN';
+  const found = Object.keys(scripts).find(id => claims.length && claims.every(claim => scripts[id].test(claim))) || 'en-IN';
+  return found === 'hi-IN' && claims.some(claim => marathi.test(claim)) ? 'mr-IN' : found;
 }
 
 // The fallback question, in the language of the promise. A promise with no Indian script
@@ -44,7 +48,7 @@ export const reviewQuestions = {
   'te-IN':'ఈ హామీ, దాని షరతులు ఏ నిబంధనలో ఉన్నాయి?', 'bn-IN':'এই প্রতিশ্রুতি ও তার শর্তগুলি কোন ধারায় আছে?',
   'kn-IN':'ಈ ಭರವಸೆ ಮತ್ತು ಅದರ ಷರತ್ತುಗಳು ದಾಖಲೆಯ ಯಾವ ಭಾಗದಲ್ಲಿವೆ?', 'ml-IN':'ഈ വാഗ്ദാനവും അതിന്റെ വ്യവസ്ഥകളും രേഖയുടെ ഏത് ഭാഗത്താണ്?',
   'gu-IN':'આ વચન અને તેની શરતો કઈ કલમમાં છે?', 'pa-IN':'ਇਹ ਵਾਅਦਾ ਅਤੇ ਇਸ ਦੀਆਂ ਸ਼ਰਤਾਂ ਕਿਸ ਧਾਰਾ ਵਿੱਚ ਹਨ?',
-  'od-IN':'ଏହି ପ୍ରତିଶ୍ରୁତି ଓ ଏହାର ସର୍ତ୍ତଗୁଡ଼ିକ କେଉଁ ଧାରାରେ ଅଛି?'
+  'od-IN':'ଏହି ପ୍ରତିଶ୍ରୁତି ଓ ଏହାର ସର୍ତ୍ତଗୁଡ଼ିକ କେଉଁ ଧାରାରେ ଅଛି?', 'mr-IN':'हे आश्वासन आणि त्याच्या अटी कोणत्या कलमात आहेत?'
 };
 function languageOf(claim, pitch) {
   const own = speechLanguage([claim]);
@@ -59,7 +63,7 @@ export const reviewQuestion = (claim, pitch = claim) => reviewQuestions[language
 export const hasWords = text => (text.match(/\p{L}[\p{L}\p{M}]+/gu) || []).length > 1;
 export function sameLanguage(question, claim, pitch = claim) {
   const count = pattern => (question.match(pattern) || []).length;
-  const script = scripts[languageOf(claim, pitch)];
+  const script = scriptOf(languageOf(claim, pitch));
   const all = count(/[\p{L}\p{M}]/gu);
   return script ? all > 0 && count(new RegExp(script.source, 'gu')) >= all * .3 : all > 0 && count(/\p{Script=Latin}/gu) >= all * .7;
 }
@@ -92,7 +96,14 @@ const letters = {
     review:'ஆவணத்தில் இது எனக்குத் தெளிவாக இல்லை. எழுத்துப்பூர்வமாக விளக்குங்கள்.', end:'உங்கள் எழுத்துப்பூர்வமான பதிலுக்குப் பிறகே முடிவு செய்வேன். நன்றி.' },
   'te-IN':{ start:'నమస్తే. సంతకం చేసే ముందు, దయచేసి ఈ విషయాలను రాతపూర్వకంగా నిర్ధారించండి:', said:'మీరు చెప్పింది', says:'పత్రంలో ఉన్నది', page:'పేజీ', line:'లైన్',
     contradicted:'వీటిలో ఏది సరైనది?', missing:'ఇది నాకు పత్రంలో కనిపించలేదు. ఎక్కడ రాసి ఉందో చూపించండి, లేదా రాతపూర్వకంగా నిర్ధారించండి.',
-    review:'పత్రంలో ఇది నాకు స్పష్టంగా లేదు. దయచేసి రాతపూర్వకంగా వివరించండి.', end:'మీ రాతపూర్వక సమాధానం తర్వాతే నిర్ణయం తీసుకుంటాను. ధన్యవాదాలు.' }
+    review:'పత్రంలో ఇది నాకు స్పష్టంగా లేదు. దయచేసి రాతపూర్వకంగా వివరించండి.', end:'మీ రాతపూర్వక సమాధానం తర్వాతే నిర్ణయం తీసుకుంటాను. ధన్యవాదాలు.' },
+  'bn-IN':{ start:'নমস্কার। স্বাক্ষর করার আগে, অনুগ্রহ করে এই বিষয়গুলি লিখিতভাবে নিশ্চিত করুন:', said:'আপনি বলেছিলেন', says:'দলিল বলে', page:'পৃষ্ঠা', line:'পংক্তি', contradicted:'কোনটি সঠিক?', missing:'আমি নথিতে এটি খুঁজে পাইনি। অনুগ্রহ করে আমাকে দেখান যে এটি কোথায় লেখা আছে, অথবা লিখিতভাবে নিশ্চিত করুন।', review:'আমি এই নথিতে এটি স্পষ্ট বুঝতে পারছি না। অনুগ্রহপূর্বক লিখিত আকারে ব্যাখ্যা করুন।', end:'আপনার লিখিত উত্তর পেলে আমি সিদ্ধান্ত নিচ্ছি। ধন্যবাদ।' },
+  'mr-IN':{ start:'नमस्कार. मी सहमती देण्यापूर्वी, कृपया या मुद्द्यांची लेखी पुष्टी करा:', said:'तुम्ही म्हणालात', says:'दस्तऐवज म्हणतो', page:'पृष्ठ', line:'ओळी', contradicted:'कोणते योग्य आहे?', missing:'मला हे दस्तऐवजात सापडले नाही. ते कुठे लिहिले आहे ते कृपया मला दाखवा, किंवा लेखी स्वरूपात त्याची पुष्टी करा.', review:'मला या दस्तऐवजात ते स्पष्ट नाही. कृपया ते लेखी स्वरूपात स्पष्ट करा.', end:'तुमचा लेखी प्रतिसाद मिळाल्यावर मी निर्णय घेईन. धन्यवाद.' },
+  'gu-IN':{ start:'નમસ્કાર. હસ્તાક્ષર કરતા પહેલા, કૃપા કરીને આ મુદ્દાઓને લેખિતમાં પુષ્ટિ કરો:', said:'તમે કહ્યું', says:'દસ્તાવેજ કહે છે', page:'પાનું', line:'પંક્તિ', contradicted:'કયું સાચું છે?', missing:'મને આ દસ્તાવેજમાં મળ્યું નહીં. મહેરબાની કરીને મને તે ક્યાં લખાયેલું છે તે બતાવો, અથવા લેખિતમાં તેની પુષ્ટિ કરો.', review:'મને આ દસ્તાવેજમાં સ્પષ્ટ નથી. મહેરબાની કરીને તેને લેખિતમાં સમજાવો.', end:'તમારો લેખિત જવાબ મળ્યા બાદ હું નિર્ણય લઈશ. આભાર.' },
+  'kn-IN':{ start:'ನಮಸ್ಕಾರ. ಸಹಿ ಮಾಡುವ ಮೊದಲು, ದಯವಿಟ್ಟು ಈ ಅಂಶಗಳನ್ನು ಬರವಣಿಗೆಯಲ್ಲಿ ದೃಢೀಕರಿಸಿ:', said:'ನೀವು ಹೇಳಿದಿರಿ', says:'ದಾಖಲೆಯಲ್ಲಿ ಹೀಗೆ ಬರೆಯಲಾಗಿದೆ', page:'ಪುಟ', line:'ಸಾಲು', contradicted:'ಯಾವುದು ಸರಿ?', missing:'ದಸ್ತಾವೇಜಿನಲ್ಲಿ ಇದು ದೊರಕಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಅದು ಎಲ್ಲಿ ಬರೆಯಲಾಗಿದೆ ಎಂದು ತೋರಿಸಿ, ಅಥವಾ ಬರವಣಿಗೆಯಲ್ಲಿ ದೃಢೀಕರಿಸಿ.', review:'ನನಗೆ ಈ ದಾಖಲೆಯಲ್ಲಿ ಸ್ಪಷ್ಟತೆ ಇಲ್ಲ. ದಯವಿಟ್ಟು ಅದನ್ನು ಬರವಣಿಗೆಯಲ್ಲಿ ವಿವರಿಸಬೇಕು.', end:'ನಿಮ್ಮ ಲಿಖಿತ ಉತ್ತರ ಬಂದ ನಂತರ ನಾನು ನಿರ್ಧರಿಸುತ್ತೇನೆ. ಧನ್ಯವಾದಗಳು.' },
+  'ml-IN':{ start:'നമസ്കാരം. ഒപ്പിടുന്നതിന് മുമ്പ്, ഈ കാര്യങ്ങൾ രേഖാമൂലം സ്ഥിരീകരിക്കുക:', said:'താങ്കൾ പറഞ്ഞു', says:'രേഖയിൽ പറയുന്നു', page:'പേജ്', line:'വരി', contradicted:'ഏതാണ് ശരിയായിട്ടുള്ളത്?', missing:'എനിക്ക് പ്രമാണത്തിൽ ഇത് കണ്ടെത്താൻ സാധിച്ചില്ല. അത് എവിടെയാണ് എഴുതിയിരിക്കുന്നതെന്ന് കാണിച്ചുതരാമോ? അല്ലെങ്കിൽ എഴുത്തിലൂടെ സ്ഥിരീകരിക്കാമോ?', review:'എനിക്ക് പ്രമാണത്തിൽ ഇത് വ്യക്തമല്ല. ദയവായി അത് എഴുത്തിലൂടെ വിശദീകരിക്കാമോ?', end:'താങ്കളുടെ രേഖാമൂലമുള്ള മറുപടി ലഭിച്ചതിനു ശേഷം ഞാൻ തീരുമാനിക്കാം. നന്ദി.' },
+  'pa-IN':{ start:'ਨਮਸਕਾਰ। ਹਸਤਾਖਰ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ, ਕਿਰਪਾ ਕਰਕੇ ਇਹਨਾਂ ਬਿੰਦੂਆਂ ਨੂੰ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਪੁਸ਼ਟੀ ਕਰੋ:', said:'ਤੁਸੀਂ ਕਿਹਾ ਸੀ', says:'ਦਸਤਾਵੇਜ਼ ਕਹਿੰਦਾ ਹੈ', page:'ਪੰਨਾ', line:'ਲਾਈਨ', contradicted:'ਕਿਹੜਾ ਸਹੀ ਹੈ?', missing:'ਇਹ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਨਹੀਂ ਮਿਲਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਮੈਨੂੰ ਦੱਸੋ ਕਿ ਇਹ ਕਿੱਥੇ ਲਿਖਿਆ ਗਿਆ ਹੈ, ਜਾਂ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਇਸਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।', review:'ਮੈਨੂੰ ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਇਹ ਸਪੱਸ਼ਟ ਨਹੀਂ ਹੋਇਆ। ਕਿਰਪਾ ਕਰਕੇ ਇਸਨੂੰ ਲਿਖਤੀ ਰੂਪ ਵਿੱਚ ਸਮਝਾਓ।', end:'ਤੁਹਾਡਾ ਲਿਖਤੀ ਜਵਾਬ ਮਿਲਣ ਤੋਂ ਬਾਅਦ ਹੀ ਫ਼ੈਸਲਾ ਹੋਵੇਗਾ। ਧੰਨਵਾਦ।' },
+  'od-IN':{ start:'ନମସ୍କାର। ମୁଁ ସ୍ୱାକ୍ଷର କରିବା ପୂର୍ବରୁ, ଦୟାକରି ଏହି ବିଷୟଗୁଡ଼ିକୁ ଲିଖିତ ଭାବରେ ନିଶ୍ଚିତ କରନ୍ତୁ।', said:'ଆପଣ କହିଲେ', says:'ଦସ୍ତାବିଜରେ ଲେଖାଅଛି', page:'ପୃଷ୍ଠା', line:'ଧାଡ଼ି', contradicted:'କେଉଁଟି ସଠିକ୍?', missing:'ମୁଁ ଦସ୍ତାବେଜ ଭିତରେ ଏହା ପାଇଲି ନାହିଁ। ଦୟାକରି ମୋତେ ଦେଖାନ୍ତୁ ଏହା କେଉଁଠାରେ ଲେଖାଯାଇଛି, କିମ୍ବା ଲିଖିତ ଭାବରେ ଏହାକୁ ନିଶ୍ଚିତ କରନ୍ତୁ।', review:'ମୋତେ ଏହି ଦସ୍ତାବିଜରେ ଏହା ସ୍ପଷ୍ଟ ଭାବରେ ବୁଝାପଡୁନାହିଁ। ଦୟାକରି ଏହାକୁ ଲିଖିତ ଭାବରେ ବୁଝାନ୍ତୁ।', end:'ଆପଣଙ୍କର ଲିଖିତ ଉତ୍ତର ପାଇବା ପରେ ମୁଁ ନିଷ୍ପତ୍ତି ନେବି। ଧନ୍ୟବାଦ।' }
 };
 export function writtenRequest(items, terms) {
   const open = items.filter(item => item.verdict !== 'supported');
@@ -105,6 +116,21 @@ export function writtenRequest(items, terms) {
       t[item.verdict]].join('\n');
   }), t.end].join('\n\n');
 }
+// What Listen says before each question. Outside English, Hindi and Tamil these, and the
+// letters for bn, mr, gu, kn, ml, pa and od, came from Sarvam Translate and are unreviewed.
+export const spokenWords = {
+  'en-IN':{ contradicted:'Contradicted', supported:'Supported', missing:'Not mentioned', review:'Needs review', ask:'Ask the agent' },
+  'hi-IN':{ contradicted:'दस्तावेज़ इससे अलग बात कहता है', supported:'दस्तावेज़ इसकी पुष्टि करता है', missing:'दस्तावेज़ में इसका ज़िक्र नहीं है', review:'इसे खुद जाँच लें', ask:'एजेंट से पूछें' },
+  'ta-IN':{ contradicted:'ஆவணத்துடன் முரண்படுகிறது', supported:'ஆவணம் உறுதிப்படுத்துகிறது', missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை', review:'சரிபார்க்க வேண்டும்', ask:'முகவரிடம் கேளுங்கள்' },
+  'bn-IN':{ contradicted:'নথিটি ভিন্ন কিছু বলে', supported:'দলিলটি এটি নিশ্চিত করে', missing:'নথিতে এর উল্লেখ নেই', review:'অনুগ্রহপূর্বক এটি নিজে দেখুন', ask:'প্রতিনিধিকে জিজ্ঞাসা করুন' },
+  'mr-IN':{ contradicted:'दस्तऐवजात काहीतरी वेगळे म्हटले आहे', supported:'दस्तऐवजाद्वारे याची पुष्टी होते', missing:'दस्तऐवजात याचा उल्लेख नाही', review:'कृपया हे स्वतः तपासा', ask:'प्रतिनिधीला विचारा' },
+  'gu-IN':{ contradicted:'દસ્તાવેજ કંઈક અલગ કહે છે', supported:'દસ્તાવેજ તેની પુષ્ટિ કરે છે', missing:'દસ્તાવેજમાં આનો ઉલ્લેખ નથી', review:'મહેરબાની કરીને તમે આ જાતે તપાસ કરજો', ask:'એજન્ટને પૂછો' },
+  'kn-IN':{ contradicted:'ಆ ದಸ್ತಾವೇಜು ಬೇರೆಯೇ ಹೇಳುತ್ತದೆ', supported:'ಆ ದಸ್ತಾವೇಜು ಅದನ್ನು ದೃಢೀಕರಿಸುತ್ತದೆ', missing:'ಆ ದಸ್ತಾವೇಜಿನಲ್ಲಿ ಇದರ ಉಲ್ಲೇಖವಿಲ್ಲ', review:'ದಯವಿಟ್ಟು ಇದನ್ನು ನೀವೇ ಪರಿಶೀಲಿಸಿ', ask:'ಪ್ರತಿನಿಧಿಗೆ ಕೇಳಿ' },
+  'ml-IN':{ contradicted:'രേഖ വ്യത്യസ്തമായ എന്തോ പറയുന്നു', supported:'ആ രേഖ അത് സ്ഥിരീകരിക്കുന്നു', missing:'രേഖയിൽ ഇത് പരാമർശിച്ചിട്ടില്ല', review:'ഇത് ഒന്ന് പരിശോധിച്ചു നോക്കാമോ?', ask:'ഏജന്റിനോട് ചോദിക്കൂ' },
+  'pa-IN':{ contradicted:'ਦਸਤਾਵੇਜ਼ ਕੁਝ ਵੱਖਰਾ ਕਹਿੰਦਾ ਹੈ', supported:'ਦਸਤਾਵੇਜ਼ ਇਸ ਦੀ ਪੁਸ਼ਟੀ ਕਰਦਾ ਹੈ', missing:'ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਇਸ ਦਾ ਜ਼ਿਕਰ ਨਹੀਂ ਹੈ', review:'ਕਿਰਪਾ ਕਰਕੇ ਤੁਸੀਂ ਇਹ ਆਪਣੇ ਆਪ ਦੇਖ ਲਵੋ', ask:'ਏਜੰਟ ਨੂੰ ਪੁੱਛੋ' },
+  'od-IN':{ contradicted:'ଦସ୍ତାବିଜରେ କିଛି ଭିନ୍ନ କଥା ଅଛି', supported:'ଦସ୍ତାବିଜ ଏହା ନିଶ୍ଚିତ କରେ', missing:'ଦସ୍ତାବିଜରେ ଏହାର ଉଲ୍ଲେଖ ନାହିଁ', review:'ଦୟାକରି ଆପଣ ନିଜେ ଯାଞ୍ଚ କରି ଦେଖନ୍ତୁ', ask:'ପ୍ରତିନିଧିଙ୍କୁ ପଚାରନ୍ତୁ' },
+  'te-IN':{ contradicted:'ఆ పత్రం భిన్నమైన విషయాన్ని చెబుతుంది', supported:'ఆ పత్రం దానిని ధృవీకరిస్తుంది', missing:'ఆ పత్రంలో దీని గురించి ప్రస్తావన లేదు', review:'దయచేసి మీరు దీన్ని మీరే పరిశీలించండి', ask:'ప్రతినిధిని అడగండి' }
+};
 export function exampleFor(doc) {
   return Object.values(examples).find(sample => sample.terms === doc.trim());
 }
