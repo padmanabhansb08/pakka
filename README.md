@@ -64,7 +64,7 @@ The rest went to review. As a second judge, Clef caught no wrong verdict and dou
 
 **25 fictional loan sheets**, labelled before the cost reader saw them. First run: 19 right, 3 with no card where one was due, and 3 with a **wrong figure**. After fixing the causes, all 25 are right. A second set of 41 new sheets then gave 13 more wrong figures, such as weekly loans read as monthly. The card now needs proof that payments are monthly, and all 41 are right. Expect misses on new wording.
 
-**Other checks:** one three-promise pitch in each of eleven Indian languages against English terms gave the expected verdicts and lines, through the real API. Thirty translated loan lines kept their amounts. `npm test` runs 206 tests offline.
+**Other checks:** one three-promise pitch in each of eleven Indian languages against English terms gave the expected verdicts and lines, through the real API. Thirty translated loan lines kept their amounts. `npm test` runs 242 tests offline.
 
 ## Limits
 
