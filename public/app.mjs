@@ -200,8 +200,10 @@ function renderItem(item,open) {
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
-  if (item.confirmed)
-    evidence.append(node('p','detailNote','Clef, the second judge, agreed.'));
+  if (item.photoChecked)
+    evidence.append(node('p','detailNote','Clef found this line’s amounts in your photo.'));
+  if (item.photoUnchecked)
+    evidence.append(node('p','detailNote','The amount in this line was not checked against your photo. Compare the two yourself.'));
   if (item.verdict==='review' && live)
     evidence.append(node('p','detailNote',item.reason || 'The evidence or model result could not be confirmed. Review the original wording.'));
   const ask=node('div','ask');
@@ -429,7 +431,7 @@ $('check').onclick=async ()=>{
   try {
     const items=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto}:{})}) : localCheck(pitch,terms);
     if(!items.length) throw Error('Type a complete promise to check.');
-    const judges=items.some(item=>item.confirmed||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
+    const judges=items.some(item=>item.photoChecked||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
     show(items,live?'Checked by '+judges+' in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     $('reportTitle').focus({preventScroll:true});
     if(matchMedia('(max-width:840px)').matches) $('reportTitle').scrollIntoView({block:'start'});

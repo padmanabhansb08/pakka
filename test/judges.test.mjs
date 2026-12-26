@@ -20,47 +20,68 @@ function service({ claim = 'No processing fee', row = 'L1', prism = 'contradicte
   return { asked, check:async extra => (await client.check({ pitch:claim + '.', terms, ...extra }))[0] };
 }
 
-test('red is shown only when Prism and Clef agree', async () => {
-  const agreed = service({ clef:() => reply({ answers:{ v0:answer('contradicted', .7) } }) });
-  const red = await agreed.check();
-  assert.deepEqual([red.verdict, red.confirmed, red.line, red.reason], ['contradicted', true, 1, undefined]);
-  assert.equal(agreed.asked.length, 1);
-  assert.equal(agreed.asked[0].model, 'clef');
-  assert.ok(!('temperature' in agreed.asked[0]) && !('images' in agreed.asked[0]));
-  assert.deepEqual(Object.keys(agreed.asked[0].questions), ['v0']);
-  for (const other of [answer('supported'), answer('missing'), answer('review'), answer('contradicted', .4)]) {
-    const item = await service({ clef:() => reply({ answers:{ v0:other } }) }).check();
-    assert.deepEqual([item.verdict, item.reason, item.line], ['review', REASONS.disagreed, 1]);
-    assert.notEqual(item.question, 'Is there a fee?');
+test('without a photo Clef is never asked and Prism decides', async () => {
+  for (const prism of ['contradicted', 'supported']) {
+    const { asked, check } = service({ prism, clef:() => { throw Error('should not be called'); } });
+    const item = await check();
+    assert.deepEqual([item.verdict, item.line, item.reason, item.photoChecked], [prism, 1, undefined, undefined]);
+    assert.equal(asked.length, 0);
   }
-});
-test('a Clef failure never leaves an unconfirmed red', async () => {
-  for (const clef of [() => new Response('{}', { status:500 }), () => new Response('{}', { status:422 }), () => { throw Error('network'); },
-    () => reply({}), () => reply({ answers:{ v0:{ choice:'contradicted' } } }), () => new Response('not json')]) {
-    const item = await service({ clef }).check();
-    assert.deepEqual([item.verdict, item.reason], ['review', REASONS.failed]);
-  }
-});
-test('Clef is not asked when nothing is contradicted', async () => {
-  const { asked, check } = service({ prism:'supported', clef:() => { throw Error('should not be called'); } });
-  assert.equal((await check()).verdict, 'supported');
-  assert.equal(asked.length, 0);
 });
 test('a photo goes to Clef, which must see the cited amount in it', async () => {
-  const seen = noul => service({ clef:() => reply({ answers:{ v0:answer('contradicted'), ...(noul === undefined ? {} : { a0:{ noul } }) } }) });
-  const match = seen(.96);
-  assert.equal((await match.check({ photo })).verdict, 'contradicted');
+  const seen = noul => service({ clef:() => reply({ answers:{ a0:{ noul } } }) });
+  const match = seen(.96), red = await match.check({ photo });
+  assert.deepEqual([red.verdict, red.photoChecked, red.reason], ['contradicted', true, undefined]);
+  assert.equal(match.asked[0].model, 'clef');
+  assert.ok(!('temperature' in match.asked[0]));
   assert.deepEqual(match.asked[0].images, [photo]);
+  assert.deepEqual(Object.keys(match.asked[0].questions), ['a0']);
   assert.match(match.asked[0].questions.a0.instructions, /₹2,000/);
   const wrong = await seen(.05).check({ photo });
-  assert.deepEqual([wrong.verdict, wrong.reason], ['review', REASONS.photo]);
-  const silent = await seen(undefined).check({ photo });
-  assert.deepEqual([silent.verdict, silent.reason], ['review', REASONS.failed]);
+  assert.deepEqual([wrong.verdict, wrong.reason, wrong.line], ['review', REASONS.photo, 1]);
+  assert.notEqual(wrong.question, 'Is there a fee?');
+});
+test('a supported line is checked against the photo too', async () => {
+  const seen = noul => service({ prism:'supported', clef:() => reply({ answers:{ a0:{ noul } } }) });
+  const right = await seen(.96).check({ photo });
+  assert.deepEqual([right.verdict, right.photoChecked, right.reason], ['supported', true, undefined]);
+  const misread = seen(.05), item = await misread.check({ photo });
+  assert.deepEqual([item.verdict, item.reason, item.line], ['review', REASONS.photo, 1]);
+  assert.match(item.reason, /may have been misread/);
+  assert.notEqual(item.question, 'Is there a fee?');
+  assert.equal(misread.asked.length, 1);
+});
+test('when Clef does not answer, the verdict stays and is marked unchecked', async () => {
+  for (const clef of [() => new Response('{}', { status:500 }), () => new Response('{}', { status:422 }), () => { throw Error('network'); },
+    () => reply({}), () => reply({ answers:{ a0:{} } }), () => reply({ answers:{ a0:{ noul:2 } } }), () => new Response('not json')])
+    for (const prism of ['contradicted', 'supported']) {
+      const item = await service({ prism, clef }).check({ photo });
+      assert.deepEqual([item.verdict, item.photoUnchecked, item.photoChecked, item.reason], [prism, true, undefined, undefined]);
+    }
+});
+test('every amount is asked about in one request', async () => {
+  const lines = 'A processing fee of ₹2,000 is deducted upfront.\nThe EMI is ₹7,250 per month.';
+  const claims = ['No processing fee', 'EMI is ₹7,250'], asked = [];
+  const client = sarvam('k', async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (url.includes('chat')) return reply({ choices:[{ message:{ content:JSON.stringify({ claims:claims.map(claim => ({ claim, question:'Is that so?' })) }) } }] });
+    if (body.model === 'clef') { asked.push(body); return reply({ answers:{ a0:{ noul:.97 }, a1:{ noul:.02 } } }); }
+    return reply({ answers:{ v0:answer('contradicted'), l0_0:line('L1'), v1:answer('supported'), l1_0:line('L2') } });
+  }, async () => {});
+  const results = await client.check({ pitch:claims.join('. ') + '.', terms:lines, photo });
+  assert.equal(asked.length, 1);
+  assert.deepEqual(Object.keys(asked[0].questions), ['a0', 'a1']);
+  assert.deepEqual(results.map(r => r.verdict), ['contradicted', 'review']);
+});
+test('Clef is not asked about a promise that is neither contradicted nor supported', async () => {
+  const { asked, check } = service({ prism:'review', clef:() => { throw Error('should not be called'); } });
+  assert.equal((await check({ photo })).verdict, 'review');
+  assert.equal(asked.length, 0);
 });
 test('a line with no amount gets no amount question', async () => {
-  const { asked, check } = service({ claim:'We never call anyone', row:'L2', clef:() => reply({ answers:{ v0:answer('contradicted') } }) });
+  const { asked, check } = service({ claim:'We never call anyone', row:'L2', clef:() => { throw Error('should not be called'); } });
   assert.equal((await check({ photo })).verdict, 'contradicted');
-  assert.deepEqual(Object.keys(asked[0].questions), ['v0']);
+  assert.equal(asked.length, 0);
 });
 test('only an inline JPEG or PNG is accepted as the photo', async () => {
   const { asked, check } = service({ clef:() => reply({}) });

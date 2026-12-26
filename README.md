@@ -56,12 +56,12 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Document AI | Reads a photo or PDF of the terms, including tables |
 | Sarvam 105B | Lists each promise and suggests a question for the agent |
 | Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
-| Clef | Second judge. A contradiction is shown only if it agrees, and it checks amounts against a photo |
+| Clef | When the terms came from a photo, checks that the amounts in a contradicted or supported line are really in the photo |
 | Bulbul v4 Flash | Reads the report aloud |
 | Sarvam Translate | Reads a quoted line in your language, on request |
 | Token Factory (Gemma 4) | Explains a quoted line in everyday words, on request |
 | Content Studio | Dubs a recorded pitch into your language, in a preset voice, on request |
-| Managed Agents | An agent with no tools that answers a question from the written terms, and points to the lines |
+| Cowork (Managed Agents) | An agent with no tools that answers a question from the written terms, and points to the lines |
 | Voice Agents | Plays the salesperson, so you can practise asking for each point in writing. Needs [a short setup](docs/voice-agent.md), and stays hidden without it |
 
 ```mermaid
@@ -73,9 +73,9 @@ flowchart TB
     C --> R[Sarvam Prism picks a verdict and a line]
     O --> R
     R --> G{Confident, with a matching line?}
-    G -->|yes| X{Contradicted?}
+    G -->|yes| X{Contradicted or supported, with an amount read from a photo?}
     X -->|no| K[Report with the exact line]
-    X -->|yes| J{Clef agrees?}
+    X -->|yes| J{Clef finds the amount in the photo?}
     J -->|yes| K
     J -->|no| N
     G -->|no| N[Needs review]
@@ -90,12 +90,16 @@ flowchart TB
 
 | Check | Result |
 | --- | --- |
-| 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 55 correct, 3 sent to review, 0 wrong |
+| 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | Four runs: 56, 57, 57 and 57 of 58 correct, the rest sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 173 passing |
+| Project tests, offline | 175 passing |
 
-Before Clef was added as a second judge, the same 58 gave 57 correct, 1 sent to review and 0 wrong. There was no wrong verdict for Clef to catch, and it sent one true contradiction to review: "There is no penalty for closing early" against a foreclosure charge. The other extra review came from Prism scoring just under its threshold on that run.
+Three runs were made when Clef was first limited to photos, and the fourth after supported lines joined the photo check. The evaluation uses no photo, so Clef is not called in any of them.
+
+Clef was tried as a second judge that had to agree before a promise was marked contradicted. On these 58 it caught no wrong verdict and sent true contradictions to review, so it now only compares amounts with a photo. Some tests that already existed were changed for this, because they expected Clef to overrule Prism. If Clef does not answer, the verdict stays and the report says the amount was not checked.
+
+On one photo of a fictional loan sheet, Clef found the right amounts, and sent the EMI line to review each of the three times one digit of the EMI was changed in the text (₹7,250 to ₹7,350, ₹7,260 and ₹1,250). The cost card does not use this check, so compare its figures with your document.
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
@@ -143,7 +147,7 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 | Upload a scan | [Document AI Parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse) | One PNG, JPEG or PDF up to 8 MB |
 | Check promises | [Sarvam 105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Pitch, to list its promises and suggest questions |
 | Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
-| Check promises | [Clef](https://docs.sarvam.ai/api/token-factory/models/clef) | Contradicted promises, all supplied terms and, if the terms came from a photo, a smaller copy of it |
+| Check promises | [Clef](https://docs.sarvam.ai/api/token-factory/models/clef) | Only if the terms came from a photo and a contradicted or supported line has an amount: those lines, all supplied terms and a smaller copy of the photo |
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
 | Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
 | Explain in plain words | [Gemma 4 on Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions) | One quoted line of the document |
