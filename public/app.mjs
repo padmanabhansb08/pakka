@@ -301,6 +301,7 @@ function loadExample(id) {
   current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
   $('terms').value=sample?.terms||'';
+  keepRecording(null);
   dirty=false;
   notify();
   checkLength();
@@ -413,6 +414,47 @@ $('record').onclick=()=>{
   modal('Record up to 25 seconds','Repeat the sales pitch in your own voice, or get permission from everyone speaking. When you stop, the recording goes to Sarvam and the transcript replaces the pitch.',
     button('I have permission · Start recording','black',startRecording));
 };
+// The last recording made here, kept in memory only, so that it can be dubbed.
+let spoken=null;
+for (const [id,name] of [['hi-IN','हिन्दी'],['en-IN','English'],['ta-IN','தமிழ்'],['te-IN','తెలుగు'],['bn-IN','বাংলা'],['mr-IN','मराठी'],['gu-IN','ગુજરાતી'],['kn-IN','ಕನ್ನಡ'],['ml-IN','മലയാളം'],['pa-IN','ਪੰਜਾਬੀ'],['od-IN','ଓଡ଼ିଆ']])
+  $('dubLang').add(new Option(name,id));
+function keepRecording(blob,text) {
+  spoken=blob&&{blob};
+  $('dubBox').hidden=!blob;
+  $('dubNote').textContent='';
+  $('dubAudio').hidden=true;
+  $('dubAudio').removeAttribute('src');
+  $('dub').disabled=false;
+  if (!blob) return;
+  const said=speechLanguage([text]), own=voices[lang()];
+  $('dubLang').value=own!==said?own:said==='en-IN'?'hi-IN':'en-IN';
+}
+$('dub').onclick=async ()=>{
+  const job=spoken;
+  if (!job) return;
+  // A new recording or a cleared form makes this answer stale.
+  const stale=()=>spoken!==job;
+  $('dub').disabled=true;
+  $('dubAudio').hidden=true;
+  $('dubNote').textContent='Dubbing with Content Studio. This takes about a minute. Sarvam keeps dubbing jobs and their audio.';
+  try {
+    const made=await api('dub',job.blob,$('dubLang').value);
+    for (let i=0;i<40;i++) {
+      await new Promise(next=>setTimeout(next,5000));
+      if (stale()) return;
+      const got=await api('dubbed',{job:made.job});
+      if (stale()) return;
+      if (got.done) {
+        $('dubAudio').src='data:audio/wav;base64,'+got.audio;
+        $('dubAudio').hidden=false;
+        $('dubNote').textContent='Dubbed by Content Studio in a preset voice. It is a translation, so check amounts against the transcript.';
+        return;
+      }
+    }
+    throw Error('Dubbing is taking too long. It was not sent again.');
+  } catch(e) {if (!stale()) $('dubNote').textContent=e.message;}
+  finally {if (!stale()) $('dub').disabled=false;}
+};
 async function startRecording() {
   dialog.close();
   stopAudio();
@@ -443,9 +485,11 @@ async function startRecording() {
       finish();
       busy(true,'Transcribing…');
       try {
-        const res=await api('transcribe',new Blob(pieces,{type}));
+        const blob=new Blob(pieces,{type});
+        const res=await api('transcribe',blob);
         $('pitch').value=res.text;
         updateInputs();
+        keepRecording(blob,res.text);
         notify('Review the transcript and correct any misheard amounts before checking.');
       } catch(e) {notify(e.message);}
       finally {busy(false);}

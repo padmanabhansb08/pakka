@@ -57,6 +57,7 @@ Code builds the message from checked text. No model writes it, so an amount cann
 | Sarvam Prism | Picks the verdict and the line that decides it, with a probability |
 | Bulbul v4 Flash | Reads the report aloud |
 | Sarvam Translate | Reads a quoted line in your language, on request |
+| Content Studio | Dubs a recorded pitch into your language, in a preset voice, on request |
 
 ```mermaid
 flowchart TB
@@ -83,7 +84,7 @@ flowchart TB
 | 58 labelled promises in English, Hindi, Tamil and Telugu, through the real API | 57 correct, 1 sent to review, 0 wrong |
 | One three-promise pitch in each of ten Indian languages, against the same English terms, through the real API | All ten gave the expected verdicts and lines |
 | Three English loan lines translated into each of those ten languages | All 30 kept their amounts |
-| Project tests, offline | 135 passing |
+| Project tests, offline | 139 passing |
 
 The 16 documents are made up, and the labels were written by the project, so this does not measure real-world accuracy. The language rows are one short example each, and check verdicts and amounts, not how natural the wording is. Real policies, photographed paper and noisy rooms have not been tested yet.
 
@@ -124,6 +125,7 @@ Run `npm test` for the offline test suite. The rest of this README explains how 
 | Check promises | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | Each promise and all supplied terms, to choose a verdict and a line |
 | Listen | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | Report text, verdicts and questions |
 | Translate this line | [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | One quoted line of the document |
+| Dub recording | [Content Studio dubbing](https://docs.sarvam.ai/creative/api/dubbing/overview) | The recording. Sarvam keeps the job and its audio. The speaker's voice is not cloned |
 
 Text imports use your browser. Checks are limited to 1,600 pitch characters and 18,000 document characters, and live checks to 30 statements. Longer text stays in the box, with a warning, and cannot be checked until you shorten it. Review transcribed amounts and OCR before checking. The service may charge for processing a file even if the result is too long or takes too long to return.
 
