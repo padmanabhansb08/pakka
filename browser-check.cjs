@@ -11,11 +11,11 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
   const server=makeServer('',{});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const browser=await chromium.launch({channel:'chrome',headless:true});
-  let failed=0;
+  let failed=0, passed=0;
   try {
     for(const [name,url] of [['web app','http://127.0.0.1:'+server.address().port],['standalone file',pathToFileURL(resolve('artifacts/Bareeki.html')).href]]) {
       const page=await browser.newPage();
-      const check=async(title,run)=>{try{await page.goto(url);await page.locator('.result').first().waitFor();await page.click('#calculator summary');await run();console.log('PASS',name+':',title);}
+      const check=async(title,run)=>{try{await page.goto(url);await page.locator('.result').first().waitFor();await page.click('#calculator summary');await run();passed++;console.log('PASS',name+':',title);}
         catch(e){failed++;console.log('FAIL',name+':',title,'\n',e.message.slice(0,300));}};
       const values=()=>page.locator('#fields input').evaluateAll(list=>list.map(e=>e.value));
       const warned=()=>page.isVisible('#costNote'), note=()=>page.textContent('#costNote span'), teaser=()=>page.textContent('#costTeaser');
@@ -56,14 +56,44 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
         await page.fill('#message','नमस्ते & ₹2,000?');
         assert.equal(new URL(await page.getAttribute('#whatsapp','href')).searchParams.get('text'),'नमस्ते & ₹2,000?');
         assert.equal(await page.getAttribute('#whatsapp','rel'),'noopener noreferrer');
-        await page.click('#copy');assert.match(await page.textContent('#writingNote'),/^Copied/);
+        await page.click('#copy');await page.waitForFunction(()=>/^Copied/.test(document.getElementById('writingNote').textContent),null,{timeout:5000});
         await page.fill('#message','अ'.repeat(1200));assert.ok(!await page.isVisible('#whatsapp'));assert.match(await page.textContent('#writingNote'),/too long/);
         await page.fill('#pitch','EMI is ₹8,885.');assert.ok(!await page.isVisible('#writing'));
         await page.click('#check');assert.deepEqual(await page.locator('.result .tag').allTextContents(),['Supported']);assert.ok(!await page.isVisible('#writing'));
       });
       await page.close();
     }
+    // Nothing may stick out of the page column, on any phone width, in any interface language.
+    // The stand-in service turns Sarvam mode on, so the live-only buttons are measured too.
+    const live=makeServer('k',{});
+    live.listen(0,'127.0.0.1');await once(live,'listening');
+    for(const width of [320,360,390,412,768,1366]) {
+      const page=await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
+      for(const lang of ['en','hi','ta']) {
+        const title=width+' px '+lang+': nothing sticks out sideways';
+        try {
+          await page.goto('http://127.0.0.1:'+live.address().port);await page.locator('.result').first().waitFor();
+          if(!await page.locator('#mode').evaluate(e=>e.classList.contains('live'))) {
+            await page.click('#mode');await page.click('#dialog button.black');await page.selectOption('#example','loan');
+          }
+          await page.selectOption('#lang',lang);await page.waitForTimeout(300);
+          await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+          const found=await page.evaluate(width=>{
+            const column=document.querySelector('.workspace').getBoundingClientRect();
+            return {page:document.documentElement.scrollWidth,left:column.left,right:width-column.right,
+              out:[...document.querySelectorAll('main *')].filter(e=>e.getClientRects().length&&!e.closest('svg')&&getComputedStyle(e).position!=='absolute'&&e.getBoundingClientRect().right>column.right+1)
+                .slice(0,5).map(e=>e.tagName+(e.id?'#'+e.id:'.'+e.className))};
+          },width);
+          assert.ok(found.page<=width,'page is '+found.page+' px wide');
+          assert.ok(Math.abs(found.left-found.right)<=1,'margins '+found.left+' and '+found.right);
+          assert.deepEqual(found.out,[]);
+          passed++;
+        } catch(e){failed++;console.log('FAIL',title,'\n',e.message.slice(0,300));}
+      }
+      await page.close();
+    }
+    live.close();
   } finally {await browser.close();server.close();}
-  console.log(failed?failed+' failed':'12 passed, 0 failed');
+  console.log(passed+' passed, '+failed+' failed');
   process.exitCode=failed?1:0;
 })();
