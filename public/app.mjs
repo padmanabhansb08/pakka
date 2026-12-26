@@ -1,4 +1,4 @@
-import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest } from './core.mjs';
+import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, limits, lengthProblem, pageOf, writtenRequest, spokenWords } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 const $ = id => document.getElementById(id);
@@ -441,10 +441,7 @@ function stopAudio() {
 $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
-  const spoken={
-    'hi-IN':{contradicted:'दस्तावेज़ इससे अलग बात कहता है',supported:'दस्तावेज़ इसकी पुष्टि करता है',missing:'दस्तावेज़ में इसका ज़िक्र नहीं है',review:'इसे खुद जाँच लें',ask:'एजेंट से पूछें'},
-    'ta-IN':{contradicted:'ஆவணத்துடன் முரண்படுகிறது',supported:'ஆவணம் உறுதிப்படுத்துகிறது',missing:'ஆவணத்தில் குறிப்பிடப்படவில்லை',review:'சரிபார்க்க வேண்டும்',ask:'முகவரிடம் கேளுங்கள்'}
-  }[language] || {...labels,ask:'Ask the agent'};
+  const spoken=spokenWords[language] || spokenWords['en-IN'];
   const cost=loanStory($('terms').value,language).story;
   const text=(cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'')+report.map(x=>x.claim+'. '+spoken[x.verdict]+'. '+spoken.ask+'. '+x.question).join(' ');
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
