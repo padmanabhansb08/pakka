@@ -77,6 +77,11 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
             await page.click('#mode');await page.click('#dialog button.black');await page.selectOption('#example','loan');
           }
           await page.selectOption('#lang',lang);await page.waitForTimeout(300);
+          // The answer is on the first screen of a phone: the rupee card and the first red promise.
+          if(width<500) {
+            const low=await page.evaluate(()=>{scrollTo(0,0);return Math.max(...['#loanCost','.result.contradicted .claim'].map(s=>document.querySelector(s).getBoundingClientRect().bottom));});
+            assert.ok(low<=844,'the first red promise ends at '+low+' px');
+          }
           await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
           const found=await page.evaluate(width=>{
             const column=document.querySelector('.workspace').getBoundingClientRect();
@@ -92,6 +97,25 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
       }
       await page.close();
     }
+    const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    try {
+      await phone.goto('http://127.0.0.1:'+live.address().port);await phone.locator('.result').first().waitFor();
+      const order=()=>phone.evaluate(()=>[...document.querySelector('.workspace').children].map(e=>e.className).join());
+      assert.equal(await order(),'right,left');
+      // Typing clears the report, which moves below. The box being typed in does not jump.
+      // Scrolled so the box is near the top, as it is with a phone keyboard open.
+      await phone.evaluate(()=>document.getElementById('pitch').scrollIntoView());await phone.focus('#pitch');
+      const top=()=>phone.evaluate(()=>document.getElementById('pitch').getBoundingClientRect().top);
+      const before=await top();
+      await phone.keyboard.press('End');await phone.keyboard.type(' No fee.');
+      assert.equal(await order(),'left,right');
+      assert.ok(Math.abs(await top()-before)<=2,'the pitch box moved by '+(await top()-before));
+      assert.equal(await phone.evaluate(()=>document.activeElement.id),'pitch');
+      await phone.click('#check');await phone.locator('.result').first().waitFor();
+      assert.equal(await order(),'right,left');
+      passed++;console.log('PASS phone: the report moves above the inputs and typing stays put');
+    } catch(e) {failed++;console.log('FAIL phone: report order\n',e.message.slice(0,300));}
+    await phone.close();
     live.close();
   } finally {await browser.close();server.close();}
   console.log(passed+' passed, '+failed+' failed');

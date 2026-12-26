@@ -2,9 +2,9 @@
 // swaps each known sentence. Anything unknown, such as the user's own text, is left alone.
 // Text inside [translate=no], a text box or a quoted line is never touched.
 const table = [
-  ['Check the', 'साइन करने से पहले', 'கையெழுத்துக்கு முன்'],
-  ['fine print.', 'बारीकी जाँचें।', 'கவனமாகப் பாருங்கள்.'],
-  ['Compare what you were told with what’s in writing.', 'जो आपसे कहा गया, उसे लिखे हुए से मिलाइए।', 'உங்களிடம் சொன்னதை, எழுதியிருப்பதுடன் ஒப்பிடுங்கள்.'],
+  ['What will this loan', 'यह लोन आपको असल में', 'இந்தக் கடன் உண்மையில்'],
+  ['really cost you?', 'कितने का पड़ेगा?', 'எவ்வளவு செலவாகும்?'],
+  ['Say what the agent promised. Add the paper. See the real cost before you sign.', 'एजेंट ने जो वादा किया, वह बताइए। काग़ज़ जोड़िए। साइन करने से पहले असली लागत देखिए।', 'முகவர் என்ன உறுதியளித்தார் என்று சொல்லுங்கள். ஆவணத்தைச் சேருங்கள். கையெழுத்திடும் முன் உண்மையான செலவைப் பாருங்கள்.'],
   ['Demo mode', 'डेमो मोड', 'டெமோ முறை'],
   ['Sarvam mode', 'Sarvam मोड', 'Sarvam முறை'],
   ['How it works', 'यह कैसे काम करता है', 'இது எப்படி வேலை செய்கிறது'],
@@ -86,6 +86,7 @@ const table = [
   ['You receive', 'आपको मिलेंगे', 'உங்களுக்குக் கிடைப்பது'],
   ['You repay', 'आप लौटाएँगे', 'திருப்பிச் செலுத்துவது'],
   ['Real rate a year', 'असली सालाना दर', 'உண்மையான ஆண்டு வட்டி'],
+  ['An agent could quote', 'एजेंट बता सकता है', 'முகவர் சொல்லக்கூடியது'],
   ['Real cost not worked out', 'असली लागत नहीं निकल सकी', 'உண்மையான செலவைக் கணக்கிட முடியவில்லை'],
   ['The fee, EMI, loan amount or number of months is missing or unclear in these terms. Enter the amounts yourself in the loan cost calculator.', 'इन शर्तों में फीस, EMI, लोन राशि या महीनों की संख्या नहीं है या साफ़ नहीं है। लोन लागत कैलकुलेटर में रकम खुद भरें।', 'இந்த விதிகளில் கட்டணம், EMI, கடன் தொகை அல்லது மாதங்களின் எண்ணிக்கை இல்லை அல்லது தெளிவாக இல்லை. கடன் செலவுக் கணிப்பானில் தொகைகளை நீங்களே உள்ளிடுங்கள்.'],
   ['Open calculator', 'कैलकुलेटर खोलें', 'கணிப்பானைத் திற'],
@@ -239,6 +240,7 @@ const table = [
 ];
 // Sentences with a value inside. The value is copied as it is.
 const templates = [
+  [/^([\d.]+)% flat$/, '$1% फ्लैट', '$1% ஃபிளாட்'],
   [/^Stop · (\d+)s$/, 'रोकें · $1 से.', 'நிறுத்து · $1 வி.'],
   [/^Written terms · Line (\d+)$/, 'दस्तावेज़ · लाइन $1', 'ஆவணம் · வரி $1'],
   [/^Written terms · Page (\d+) · Line (\d+)$/, 'दस्तावेज़ · पेज $1 · लाइन $2', 'ஆவணம் · பக்கம் $1 · வரி $2'],

@@ -241,6 +241,8 @@ function render() {
     cards.append(empty);
     return;
   }
+  // Three cards need no filter on a small screen.
+  bar.classList.toggle('few',report.length<=3);
   for (const [id,label] of Object.entries({all:'All',...labels})) {
     const count=report.filter(item=>id==='all'||item.verdict===id).length;
     if(!count) continue;
@@ -250,7 +252,9 @@ function render() {
     chip.setAttribute('aria-pressed',String(filter===id));
     bar.append(chip);
   }
-  report.filter(item=>filter==='all'||item.verdict===filter).forEach((x,i)=>cards.append(renderItem(x,i===0)));
+  // A contradicted promise is listed first. The others keep the order they were said in.
+  report.filter(item=>filter==='all'||item.verdict===filter).sort((x,y)=>(y.verdict==='contradicted')-(x.verdict==='contradicted'))
+    .forEach((x,i)=>cards.append(renderItem(x,i===0)));
   if(live) $('reportNote').textContent=ran+'AI can miss a promise or a condition. Compare each line with the original.';
   else if(report.some(item=>item.verdict==='review')) $('reportNote').textContent='Local demo only. Possible matches are for manual review. Enable Sarvam mode for custom checks.';
 }
@@ -288,7 +292,26 @@ $('askButton').onclick=async ()=>{
   finally {if (mine===asked) $('askButton').disabled=false;}
 };
 $('question').onkeydown=e=>{if(e.key==='Enter') $('askButton').click();};
+// On a phone the answer comes first: once there is a report, it moves above the inputs. The
+// page itself is reordered, so reading and keyboard order match what is seen.
+const narrow=matchMedia('(max-width:840px)');
+function arrange() {
+  const right=document.querySelector('.right'), left=document.querySelector('.left');
+  const first=narrow.matches && report.length>0;
+  if(first===(right.nextElementSibling===left)) return;
+  left[first?'before':'after'](right);
+}
+// Whatever the visitor is using in the inputs stays where it is on screen while the report
+// above it changes. Returns the step that puts it back.
+function holdStill() {
+  const at=document.activeElement;
+  if(!narrow.matches || !document.querySelector('.left').contains(at)) return ()=>{};
+  const was=at.getBoundingClientRect().top;
+  return ()=>scrollBy(0,at.getBoundingClientRect().top-was);
+}
+narrow.addEventListener('change',arrange);
 function show(items,note='',saved=false) {
+  const putBack=holdStill();
   resetAsk(live && items.length);
   stopAudio();
   $('savedNote').hidden=!saved;
@@ -298,11 +321,13 @@ function show(items,note='',saved=false) {
   render();
   const request=writtenRequest(items,$('terms').value);
   renderCost(true);
+  arrange();
   $('writing').hidden=!request;
   $('practise').hidden=!live || !canCall || !request;
   $('message').value=request;
   linkMessage();
   busy(false);
+  putBack();
 }
 // The real cost, worked out by code from the written terms. Nothing here comes from a model.
 const voices={en:'en-IN',hi:'hi-IN',ta:'ta-IN'};
@@ -321,15 +346,18 @@ function renderCost(fill) {
       button('Open calculator','mini',()=>{$('calculator').open=true;$('calculator').scrollIntoView({block:'center'});}));
     return;
   }
-  const {story}=got,figures=node('div','figures');
-  for(const [label,value] of [['You receive',rupees.format(story.received)],['You repay',rupees.format(story.total)],['Real rate a year',(story.effective*100).toFixed(2)+'%']]) {
-    const f=node('span','',label);
-    f.append(node('strong','',value));
-    figures.append(f);
-  }
+  const {story}=got;
+  const figure=(label,value)=>{const f=node('span','',label);f.append(node('strong','',value));return f;};
+  // The yearly rate is the answer, so it is the largest thing on the card. The "flat" rate
+  // beside it is how the same loan can be made to sound cheap.
+  const rates=node('div','rates');
+  rates.append(figure('Real rate a year',(story.effective*100).toFixed(2)+'%'));
+  if(story.numbers[1]>0 && story.flat>0) rates.append(figure('An agent could quote',(story.flat*100).toFixed(2)+'% flat'));
+  const figures=node('div','figures');
+  figures.append(figure('You receive',rupees.format(story.received)),figure('You repay',rupees.format(story.total)));
   const text=node('p','',story.summary);
   text.translate=false;
-  box.append(figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
+  box.append(rates,figures,text,node('small','','Worked out by code from line '+story.lines.join(', ')+'. Check them against the original.'));
   if(fill && !typedCost().length) numbers(story.numbers);
 }
 const lang=startLanguage($('lang'),()=>{renderCost(false);if(report.length)render();});
