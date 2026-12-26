@@ -111,7 +111,7 @@ function modeDialog() {
   const setup = bundled ? 'This standalone demo runs offline. To enable Sarvam, open the project, set SARVAM_API_KEY in .env and run npm start.' :
     'Create a .env file next to server.mjs, set SARVAM_API_KEY there, restart the server and refresh this page. Keep the key private.';
   modal('Analysis settings','Demo mode uses local sample rules. You can type or import a plain text file without sending it anywhere.',
-    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text and Translate sends one quoted line. Each operation can use API credits. Remove private information first.' : setup,
+    configured ? 'In Sarvam mode, checks send both text fields to Sarvam. Recording sends audio, scanning sends your file, Listen sends the report text, Translate and Explain send one quoted line. Each operation can use API credits. Remove private information first.' : setup,
     ...(configured ? [action] : []),button('How it works','mini',about));
 }
 $('mode').onclick=modeDialog;
@@ -145,6 +145,31 @@ function translation(item) {
   box.append(ask,note);
   return box;
 }
+function explanation(item) {
+  const own=speechLanguage([item.claim]), to=own==='en-IN'?voices[lang()]:own;
+  if(!live || item.quote.length>2000) return null;
+  const box=node('div','translation');
+  const done=()=>{
+    const text=node('p','',item.explained.text);
+    text.translate=false;
+    text.lang=to;
+    box.replaceChildren(text,node('small','','Plain words by Gemma 4, an AI. The original line above is the evidence.'));
+  };
+  if(item.explained?.to===to) {done();return box;}
+  const note=node('p','detailNote');
+  const ask=button('','mini',async ()=>{
+    ask.disabled=true;
+    note.textContent='';
+    try {
+      const {text}=await api('explain',{text:item.quote,language:to});
+      item.explained={to,text};
+      done();
+    } catch(e) {note.textContent=e.message;ask.disabled=false;}
+  });
+  ask.append(node('span','','Explain in plain words'));
+  box.append(ask,note);
+  return box;
+}
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
   details.open=open;
@@ -168,6 +193,8 @@ function renderItem(item,open) {
     evidence.append(block);
     const reading=translation(item);
     if(reading) evidence.append(reading);
+    const plain=explanation(item);
+    if(plain) evidence.append(plain);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
   if (Number.isFinite(item.probability))
     evidence.append(node('p','detailNote','Prism’s top choice was “'+labels[item.topChoice]+'” ('+(item.probability*100).toFixed(1)+'% model probability). This is not a measure of accuracy.'));
