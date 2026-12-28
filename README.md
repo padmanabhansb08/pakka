@@ -37,6 +37,23 @@ The pitch and the document can be in different languages. In this second example
 
 ![Sarvam’s result for a Hindi pitch and an English loan sheet. The promise of no processing fee conflicts with a ₹3,000 charge. The yearly rate is 18.09%.](docs/screens/hindi.png)
 
+## Explore the dashboard
+
+The summary counts contradictions, supported promises, and open questions. Open questions include both missing evidence and items that need review. Use the filters to inspect individual verdicts.
+
+| Action | What to look for |
+| --- | --- |
+| **Scan charges only** | Paste written terms without a pitch. A local keyword scan marks fees, taxes, insurance, penalties, and conditions such as lock-ins. Open a row to check its wording. |
+| **Check promises** | For a clear processing fee or EMI contradiction, the card compares the promised and written amounts in rupees. A monthly difference can also be shown over the written term. |
+| **View evidence** | Move through highlighted lines and pages. Select a line and choose **Edit text** to correct the transcription. |
+| **Compare loans** | Compare up to three offers using the editable figures, pasted terms, or uploaded files. The personal loan example includes a second fictional offer. **Clear offers** starts a blank comparison. |
+
+The two sample offers cost ₹8,620 and ₹6,100 to borrow, a difference of ₹2,520. The comparison ranks costs only for equal principal amounts and terms. Check the net amount received and any excluded costs too. Comparison entries are kept in memory until you clear them, change the written terms, or leave the page.
+
+The charge scan recognises common wording in English, Hindi and Tamil. A highlighted clause may include a waiver or apply only in certain situations. The scan can miss other wording. Its findings are separate from the loan total, which already includes the upfront fee.
+
+PDF and image imports require Sarvam mode. The evidence viewer renders the original locally. When the scan provides page coordinates, it highlights the source block, which may be an entire table. Edited text and scans without coordinates still have numbered text highlights.
+
 ## Run locally
 
 You’ll need [Node.js](https://nodejs.org) **22.13 or later**. Run the commands for your shell from the repository root.
@@ -45,6 +62,7 @@ You’ll need [Node.js](https://nodejs.org) **22.13 or later**. Run the commands
 
 ```sh
 cp -n .env.example .env
+npm ci --omit=optional
 npm start
 ```
 
@@ -52,10 +70,13 @@ npm start
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm ci --omit=optional
 npm start
 ```
 
 Open [127.0.0.1:4173](http://127.0.0.1:4173). You can explore **Demo mode** without an API key.
+
+The install step supplies PDF.js for the original PDF preview. The single-file offline demo built by `npm run demo` supports text evidence, charge scans, and loan comparisons.
 
 ### Enable live checks
 

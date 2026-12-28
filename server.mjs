@@ -6,6 +6,9 @@ import { sarvam, Problem } from './sarvam.mjs';
 import { voiceFrom } from './voice.mjs';
 
 const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/app.mjs','app.mjs'],
+  ...['insights','viewer','compare','dashboard'].map(name => ['/'+name+'.mjs', name+'.mjs']),
+  ['/pdf.mjs','../node_modules/pdfjs-dist/legacy/build/pdf.min.mjs'],
+  ['/pdf.worker.mjs','../node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'],
   ['/core.mjs','core.mjs'], ['/style.css','style.css'],
   ['/loan.mjs','loan.mjs'], ['/i18n.mjs','i18n.mjs'], ['/call.mjs','call.mjs'], ['/mic.js','mic.js'], ['/amounts.mjs','../amounts.mjs']]);
 const formats = {
@@ -72,7 +75,7 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
       res.end(JSON.stringify(obj));
     };
     res.setHeader('Cache-Control','no-store');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'"+(service.canCall?' wss://*.sarvam.ai':'')+"; media-src 'self' blob: data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'"+(service.canCall?' wss://*.sarvam.ai':'')+"; media-src 'self' blob: data:; img-src 'self' data:; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Permissions-Policy','microphone=(self),camera=()');

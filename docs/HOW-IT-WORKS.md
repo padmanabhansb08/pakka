@@ -67,6 +67,8 @@ The server does not persist inputs or log request bodies. Enabling Sarvam sends 
 
 ## Hosting
 
+Use Node.js 22.13 or later and run `npm ci --omit=optional` before starting the server. The PDF viewer and its worker are served from the pinned PDF.js package on the same host. The app maps the [normalized Sarvam block coordinates](https://docs.sarvam.ai/doc-ai/parse/response-format) to the original page in the browser. Editing extracted text disables the overlay to avoid pointing at the wrong line.
+
 Run `npm start` on a service that provides HTTPS and set `SARVAM_API_KEY` in that service's environment settings, never in the repository. Set `PUBLIC_HOST` to the public hostname. Render sets its own hostname automatically. In this mode the site opens in Sarvam mode if a key is set, and sends nothing you have typed until you select a button. The server accepts live calls only from its own page and allows 30 per visitor every 10 minutes, 300 a day in total and 4 at once. These limits are held in memory, so a restart clears them. They reduce the risk of a stranger spending your credits but do not remove it. There are no accounts, so use a hosted copy for demonstrations with fictional documents, not real customer papers.
 
 Publish only source and synthetic samples. Check the [official FAQ](https://www.sarvam.ai/year-end-hackathon/faq) for eligibility, dates and submission steps.

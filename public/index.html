@@ -75,13 +75,17 @@
         <div id="attachment" hidden><span>Photo for this check</span> <strong translate="no"></strong><button class="mini" id="detach">Remove photo</button></div>
         <p id="retry" class="lengthNote" hidden><span></span> <button id="retryButton" class="mini">Try again</button></p>
         <button id="check" class="check"><b data-icon="scan"></b><span>Check promises</span><b data-icon="arrow"></b></button>
+        <div class="inputTools">
+          <button id="scanOnly" class="mini"><b data-icon="file"></b>Scan charges only</button>
+          <button id="compare" class="mini"><b data-icon="layers"></b>Compare loans</button>
+        </div>
         <p class="privacy"><b data-icon="lock"></b><span id="privacy">Demo checks stay on this device</span></p>
       </section>
     </div>
     <div class="right">
       <section class="report" aria-labelledby="reportTitle">
         <div class="sectionHead reportHead">
-          <div><h2 id="reportTitle" tabindex="-1">Promise report</h2><span id="sample" hidden>Fictional sample</span></div>
+          <div><h2 id="reportTitle" tabindex="-1">Your results</h2><span id="sample" hidden>Fictional sample</span></div>
           <div class="actions">
             <button id="own" class="black" hidden><b data-icon="add"></b>Start my check</button>
             <button id="speak" class="mini"><b data-icon="volume"></b><span>Listen</span></button>
@@ -92,9 +96,16 @@
         <section id="loanCost" class="loanCost" aria-labelledby="loanCostTitle" hidden></section>
         <div class="shortcuts" hidden id="shortcuts">
           <button id="editInputs"><b data-icon="file"></b>Edit inputs</button>
+          <button id="viewTerms"><b data-icon="file"></b>View evidence</button>
+          <button id="compareReport"><b data-icon="layers"></b>Compare loans</button>
           <button id="jumpCalc"><b data-icon="calc"></b>Calculator</button>
           <button id="jumpWriting"><b data-icon="chat"></b>Get it in writing</button>
         </div>
+        <section id="overview" aria-label="Summary" hidden></section>
+        <details id="charges" class="panel" hidden>
+          <summary><b data-icon="scan"></b><span>Hidden charges &amp; conditions</span><strong id="chargeCount"></strong><b data-icon="down"></b></summary>
+          <div id="chargeList"></div>
+        </details>
         <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
         <div id="results"></div>
         <p id="reportNote"></p>
@@ -140,6 +151,39 @@
 <dialog id="dialog" aria-labelledby="dialogTitle">
   <div class="sectionHead"><h2 id="dialogTitle"></h2><button class="square" id="close" aria-label="Close"><b data-icon="close"></b></button></div>
   <div id="dialogBody"></div>
+</dialog>
+<dialog id="reader" class="wide" aria-labelledby="readerTitle">
+  <div class="sectionHead">
+    <h2 id="readerTitle">Document evidence</h2>
+    <button class="square" id="exitReader" aria-label="Close"><b data-icon="close"></b></button>
+  </div>
+  <div class="readerTools">
+    <select id="readerPage" aria-label="Page"></select>
+    <button id="prevMatch" class="mini" aria-label="Previous highlight">←</button>
+    <span id="position" role="status"></span>
+    <button id="nextMatch" class="mini" aria-label="Next highlight">→</button>
+    <button id="editLine" class="mini">Edit text</button>
+  </div>
+  <div class="readerBody">
+    <div id="original" hidden></div>
+    <div id="documentLines" tabindex="0" aria-label="Written terms"></div>
+  </div>
+  <div id="readerNote" role="status"></div>
+</dialog>
+<dialog id="comparison" class="wide" aria-labelledby="compareTitle">
+  <div class="sectionHead">
+    <h2 id="compareTitle">Compare loans</h2>
+    <button class="square" id="exitCompare" aria-label="Close"><b data-icon="close"></b></button>
+  </div>
+  <p>Compare up to three offers. Enter one upfront fee and equal monthly payments. Include any other upfront deductions in the fee.</p>
+  <div id="offerEditors"></div>
+  <div class="compareTools">
+    <button id="addOffer" class="mini"><b data-icon="add"></b>Add third offer</button>
+    <button id="clearOffers" class="mini">Clear offers</button>
+  </div>
+  <div id="comparisonNote" role="status"></div>
+  <div id="comparisonTable" tabindex="0"></div>
+  <p class="detailNote">Only the entered figures are included. Check taxes, insurance, variable rates and conditional charges separately.</p>
 </dialog>
 <script type="module" src="app.mjs"></script>
 </body></html>

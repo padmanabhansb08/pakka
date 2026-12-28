@@ -186,7 +186,7 @@ export function decide(item, answer) {
   return { claim, verdict, probability, topChoice: answer.choice, line: row?.line, quote: row?.text || '' };
 }
 
-export function readPages(result) {
+export function readPages(result, regions = []) {
   const doc = result?.documents?.[0];
   const pages = doc?.pages;
   const fail = () => { throw new Problem('Some pages were unreadable, so take a sharper photo or paste the complete text.', 422); };
@@ -194,11 +194,26 @@ export function readPages(result) {
   if (result?.status !== 'completed' || result.documents?.length !== 1 || doc?.partial || result.usage?.pages_failed ||
       (doc?.status !== undefined && doc.status !== 'completed') ||
       !Array.isArray(pages) || !pages.length || doc.page_count !== pages.length) fail();
+  let line = 0;
   const text = [...pages].sort((a,b) => a.page_num - b.page_num).map((p, i) => {
     if (p?.page_num !== i+1 || p.status !== 'completed' || !Array.isArray(p.blocks) ||
         p.blocks.some(b => !b || typeof b !== 'object' || (b.text != null && typeof b.text !== 'string'))) fail();
-    const blocks = [...p.blocks].sort((a,b) => a.reading_order - b.reading_order)
-      .map(b => typeof b.text === 'string' ? tableText(b.text) : '').filter(s => s.trim());
+    line++; // Count the [Page N] marker as well.
+    const blocks = [];
+    for (const block of [...p.blocks].sort((a,b) => a.reading_order - b.reading_order)) {
+      if (typeof block.text !== 'string') continue;
+      const content = tableText(block.text).replace(/\r\n?/g, '\n');
+      if (!content.trim()) continue;
+      blocks.push(content);
+      const start = line + 1;
+      line += content.split('\n').length;
+      // A block may be a whole table with several independently cited rows.
+      const box = block.bbox_norm;
+      if (Array.isArray(box) && box.length === 4 && box.every(x => Number.isFinite(x) && x >= 0 && x <= 1)
+          && box[2] > box[0] && box[3] > box[1]) {
+        regions.push({page:p.page_num, start, end:line, box});
+      }
+    }
     if (!blocks.length) fail();
     return '[Page ' + p.page_num + ']\n' + blocks.join('\n');
   }).join('\n');
@@ -359,7 +374,11 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     for (let i=0; i<40 && Date.now()<end; i++) {
       await delay(2500);
       const poll = await api(base+'/status');
-      if (poll.status === 'completed') return {text:readPages(await api(base+'/results'))};
+      if (poll.status === 'completed') {
+        const regions = [];
+        const text = readPages(await api(base+'/results'), regions);
+        return { text, regions };
+      }
       if (['partially_completed','rejected','failed','cancelled'].includes(poll.status))
         throw new Problem('Document AI did not read the whole document, so take a sharper photo or paste the text.',422);
     }
