@@ -2,6 +2,9 @@ import { examples, labels, localCheck, exampleFor, loanCost, speechLanguage, lim
 import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
+import { createComparison } from './compare.mjs';
+import { createViewer } from './viewer.mjs';
+import { createDashboard } from './dashboard.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
   back:'M20 12H4m7-7-7 7 7 7',
@@ -69,15 +72,18 @@ function notify(message='') {
   $('notice').textContent=message;
   if (message && $('notice').getBoundingClientRect().top<0) $('notice').scrollIntoView({block:'center'});
 }
-let pendingControl, activeCheck;
+let pendingControl, activeCheck, scanOnly = false, disputedLine = null;
+const viewer = createViewer({$,node,inspect:line=>inspectClause({line},$('viewTerms'))});
+const dashboard = createDashboard({$,node,button,rupees,viewer});
+const comparison = createComparison({$,node,button,live:()=>live,readFile:readTermsFile});
 function busy(flag, text='', control='check') {
   if (pendingControl) {
     pendingControl.removeAttribute('aria-busy');
     $('progress').remove();
     pendingControl=null;
   }
-  for (const id of ['example','reset','own','mode','pitch','terms','record','upload','check','speak','print','retryButton','detach'])
-    $(id).disabled = flag || (['speak','print'].includes(id) && !report.length);
+  for (const id of ['example','reset','own','mode','pitch','terms','record','upload','check','speak','print','retryButton','detach','scanOnly','compare','compareReport','viewTerms'])
+    $(id).disabled = flag || (id==='speak' && !report.length) || (id==='print' && !report.length && !scanOnly);
   if (flag) {
     notify();
     pendingControl=$(control);
@@ -127,6 +133,7 @@ async function api(id,data,language='',seconds=0,request) {
 }
 function about() {
   modal('How it works',
+    'Scan charges only looks for fees and conditions on this device. You can leave the pitch blank. Select a finding to see its source.',
     'Choose a sample or paste a sales pitch and the relevant written terms. Put each clause on its own line.',
     'Open a promise to see the exact text and, unless the terms support it, a question to ask. “Not mentioned” only covers the text you supplied. “Needs review” means there isn’t enough reliable evidence for a verdict.',
     'Demo mode recognises a few sample phrases. Custom documents get possible line matches for you to review. With a server key, Sarvam mode can analyse your own text, voice clips and scans.',
@@ -280,9 +287,14 @@ function renderItem(item,open) {
       /₹[\d,]+|not guaranteed|only after five years|within 30 days/.exec(item.quote);
     if(match) quote.append(item.quote.slice(0,match.index),node('mark','',match[0]),item.quote.slice(match.index+match[0].length));
     else quote.textContent=item.quote;
-    block.append(title,quote);
+    const view = node('a','viewLink','View evidence');
+    view.href = '#reader';
+    view.onclick = event=>{event.preventDefault();dashboard.open(item.line);};
+    block.append(title,view,quote);
     evidence.append(block);
   } else evidence.append(node('p','excerpt',item.verdict==='missing'?'No matching clause was found in the supplied text. Check the complete document.':'No verifiable clause was identified. Read the full terms and ask for clarification.'));
+  const impact = dashboard.impact(item);
+  if (impact) evidence.append(impact);
   const question=agentQuestion(item,languageOf(item.claim,$('pitch').value),$('terms').value);
   if(question) {
     const ask=node('div','ask'), line=node('span'), words=node('span','question',question);
@@ -309,6 +321,12 @@ function render() {
   cards.replaceChildren();
   bar.replaceChildren();
   $('reportNote').textContent='';
+  bar.hidden = !report.length;
+  if (scanOnly) {
+    $('footer').textContent='Document scan';
+    $('reportNote').textContent='This scan uses the written terms only.';
+    return;
+  }
   $('footer').textContent=live?'Sarvam mode':exampleFor($('terms').value)?'Fictional example · Demo mode':'Local demo · Manual review';
   if(!report.length) {
     const empty=node('div','empty');
@@ -365,7 +383,7 @@ $('askButton').onclick=async ()=>{
     for (const q of got.quotes) {
       const quote=node('blockquote','',q.text);
       quote.translate=false;
-      parts.push(node('div','lineTitle','Written terms · Line '+q.line),quote);
+      parts.push(button('Written terms · Line '+q.line,'lineTitle',()=>viewer.open([{line:q.line,kind:'amount',label:'Written terms'}],q.line)),quote);
     }
     box.replaceChildren(...parts);
   } catch(e) {if (mine===asked) box.replaceChildren(node('p','detailNote',e.message));}
@@ -377,7 +395,7 @@ $('question').onkeydown=e=>{if(e.key==='Enter') $('askButton').click();};
 const narrow=matchMedia('(max-width:840px)');
 function arrange() {
   const right=document.querySelector('.right'), left=document.querySelector('.left');
-  const first=narrow.matches && report.length>0;
+  const first=narrow.matches && (report.length>0 || scanOnly);
   if(first===(right.nextElementSibling===left)) return;
   left[first?'before':'after'](right);
 }
@@ -390,28 +408,42 @@ function holdStill() {
   return ()=>scrollBy(0,at.getBoundingClientRect().top-was);
 }
 narrow.addEventListener('change',arrange);
-function show(items,note='',saved=false) {
+function show(items,note='',saved=false,documentOnly=false) {
   const putBack=holdStill();
+  scanOnly = documentOnly;
+  const checked = items.length || scanOnly;
   resetAsk(live && items.length);
   stopAudio();
   $('savedNote').hidden=!saved;
   const sample=exampleFor($('terms').value);
-  $('sample').hidden=!items.length || !sample;
+  $('sample').hidden=!checked || !sample;
   $('loanHeading').hidden=!sample || sample===examples.policy;
   $('generalHeading').hidden=!$('loanHeading').hidden;
-  $('shortcuts').hidden=!items.length;
+  $('shortcuts').hidden=!checked;
+  $('compareReport').hidden=sample===examples.policy;
   $('jumpCalc').hidden=sample===examples.policy;
   $('calculator').hidden=sample===examples.policy && !typedCost().length;
   expanded.clear();
   $('results').replaceChildren();
-  $('own').hidden=!items.length;
+  $('own').hidden=!checked;
   report=items;
+  const flagged = items.find(item=>item.photoUnchecked || item.reason);
+  if (flagged) {
+    disputedLine = flagged.line;
+    comparison.reset();
+    numbers([],typedCost());
+  } else if (items.some(item=>item.photoChecked && item.line===disputedLine)) {
+    disputedLine = null;
+  }
   ran=note;
   filter='all';
+  $('charges').open=false;
+  const facts = costOf();
+  dashboard.render($('terms').value,$('pitch').value,report,unverifiedPhoto() ? null : facts,scanOnly);
   render();
   const request=writtenRequest(items,$('terms').value);
   evidence=items.length ? JSON.stringify([$('pitch').value,$('terms').value,request]) : '';
-  renderCost(true);
+  renderCost(true,facts);
   arrange();
   $('writing').hidden=!request;
   $('jumpWriting').hidden=$('writing').hidden;
@@ -424,16 +456,23 @@ function show(items,note='',saved=false) {
 }
 // The real cost, worked out by code from the written terms. Nothing here comes from a model.
 const voices={en:'en-IN',hi:'hi-IN',ta:'ta-IN'};
-const costOf=()=>report.length?loanStory($('terms').value,voices[lang()]):null;
-function renderCost(fill) {
-  const box=$('loanCost'),got=costOf();
+const unverifiedPhoto=()=>disputedLine != null;
+const costOf=()=>report.length || scanOnly ? loanStory($('terms').value,voices[lang()]) : null;
+function renderCost(fill,got=costOf()) {
+  const box=$('loanCost');
   box.replaceChildren();
   box.hidden=!got || !got.story && !(got.found.principal && got.found.payment);
   if(box.hidden) return;
-  const title=node('h3','',got.story?'What this loan really costs':'Real cost not worked out');
+  const blocked = unverifiedPhoto();
+  const title=node('h3','',blocked?'Verify the amounts':got.story?'What this loan really costs':'Real cost not worked out');
   title.id='loanCostTitle';
   box.append(title);
-  box.classList.toggle('partial',!got.story);
+  box.classList.toggle('partial',blocked || !got.story);
+  if (blocked) {
+    box.append(node('p','','A photo amount could not be verified. Check the original before calculating.'),
+      button('View evidence','mini',()=>dashboard.open(disputedLine)));
+    return;
+  }
   if(!got.story) {
     box.append(node('p','','The fee, EMI, loan amount or number of months is missing or unclear in these terms. Enter the amounts yourself in the loan cost calculator.'),
       button('Open calculator','mini',openCalculator));
@@ -459,6 +498,8 @@ function renderCost(fill) {
     box.append(breakdown);
   }
   box.append(figures,text,node('small','','Worked out by code from '+(story.lines.length>1?'lines ':'line ')+story.lines.join(', ')+'. Check them against the original.'));
+  const explain=button('View source lines','costLink',()=>dashboard.open(story.lines[0]));
+  box.append(explain);
   if(fill && !typedCost().length) numbers(story.numbers);
 }
 const lang=startLanguage($('lang'),()=>{
@@ -474,6 +515,11 @@ function openCalculator() {
   reveal($('calculator').querySelector('summary'));
 }
 $('jumpCalc').onclick=openCalculator;
+$('compare').onclick=$('compareReport').onclick=()=>{
+  const sample=exampleFor($('terms').value);
+  const loan = !unverifiedPhoto() && $('terms').value.length<=limits.terms && loanStory($('terms').value).story;
+  comparison.open(loan?.numbers || [],!!sample && !!loan);
+};
 $('editInputs').onclick=()=>reveal($('pitch'));
 $('jumpWriting').onclick=()=>reveal($('writingTitle'));
 let draftEdited=false, draftSource='', suggested='', evidence='';
@@ -564,12 +610,14 @@ $('pitch').oninput=()=>{if(retryInto==='pitch') offerRetry();updateInputs();};
 // amount is still compared with the original.
 let termsPhoto='', previousTerms='';
 function attachPhoto(photo='',name='') {
+  disputedLine=null;
   termsPhoto=photo;
   $('attachment').hidden=!photo;
   $('attachment').querySelector('strong').textContent=photo?name:'';
 }
 $('detach').onclick=()=>{
   attachPhoto();
+  viewer.setSource(null);
   updateInputs();
   $('terms').focus();
 };
@@ -597,18 +645,27 @@ function sharesContext(before,after) {
 }
 $('terms').onbeforeinput=()=>{
   const field=$('terms');
-  if (termsPhoto && field.selectionStart===0 && field.selectionEnd===field.value.length) attachPhoto();
+  if (field.selectionStart===0 && field.selectionEnd===field.value.length) {
+    attachPhoto();
+    viewer.setSource(null);
+  }
 };
 $('terms').oninput=()=>{
+  comparison.reset();
   if (retryInto==='terms') offerRetry();
   const next=$('terms').value;
-  if (termsPhoto && (!next.trim() || !sharesContext(previousTerms,next))) attachPhoto();
+  if (!next.trim() || !sharesContext(previousTerms,next)) {
+    attachPhoto();
+    viewer.setSource(null);
+  } else if (next!==previousTerms) disputedLine = null;
   previousTerms=next;
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
   numbers(exampleFor($('terms').value)?.numbers,typedCost());
 };
 function loadExample(id) {
+  comparison.reset();
+  viewer.setSource(null);
   const sample=examples[id];
   current=$('example').value=id;
   $('pitch').value=sample?.pitch||'';
@@ -642,6 +699,19 @@ function switchExample(id) {
 $('example').onchange=e=>switchExample(e.target.value);
 // On a phone the inputs are far below a report.
 $('reset').onclick=$('own').onclick=()=>switchExample('custom');
+$('scanOnly').onclick=()=>{
+  const terms=$('terms').value;
+  const problem=terms.trim() ? lengthProblem('',terms) : 'Enter the written terms.';
+  $('termsError').textContent=problem;
+  $('termsError').hidden=!problem;
+  $('terms').setAttribute('aria-invalid',String(!!problem));
+  if (problem) return $('terms').focus();
+  $('pitchError').hidden=true;
+  $('pitch').setAttribute('aria-invalid','false');
+  notify();
+  show([],'',false,true);
+  reveal($('reportTitle'));
+};
 $('check').onclick=async ()=>{
   const pitch=$('pitch').value,terms=$('terms').value;
   const invalid=validate(true);
@@ -692,6 +762,15 @@ function calculate() {
 $('fields').oninput=e=>{unchecked.delete(e.target);calculate();};
 $('costChecked').onclick=()=>{unchecked.clear();calculate();$('calculator').querySelector('summary').focus({preventScroll:true});};
 
+async function readTermsFile(file,language,request) {
+  const txt=/\.txt$/i.test(file.name);
+  if (!file.size || file.size>(txt?80000:8*1024*1024)) throw Error('Choose a non-empty file up to 8 MB, or a text file up to 18,000 characters.');
+  if (!live && !txt) throw Error('Use a .txt file in demo mode.');
+  const result=txt ? {text:await file.text()} : await api('document',file,language,0,request);
+  if (!result.text.trim()) throw Error('No text could be read, so take a sharper photo or paste the text.');
+  if (result.text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+  return {...result,txt};
+}
 $('upload').onclick=()=>{
   const input=node('input');
   input.type='file';
@@ -708,17 +787,13 @@ $('upload').onclick=()=>{
     busy(true,'Reading document…','upload');
     let sent=false;
     try {
-      const txt=/\.txt$/i.test(file.name);
-      if (!file.size || file.size>(txt?80000:8*1024*1024)) throw Error('Choose a non-empty file up to 8 MB, or a text file up to 18,000 characters.');
-      if (!live && !txt) throw Error('Use a .txt file in demo mode.');
-      sent=!txt;
-      const text=txt?await file.text():(await api('document',file,language.value)).text;
-      if (!text.trim()) throw Error('No text could be read, so take a sharper photo or paste the text.');
-      if (text.length>limits.terms) throw Error('Paste a readable excerpt of up to 18,000 characters.');
+      sent=live && !/\.txt$/i.test(file.name);
+      const {text,regions=[],txt}=await readTermsFile(file,language.value);
       const photo=/^image\/(jpeg|png)$/.test(file.type)?await photoCopy(file).catch(()=>{throw Error('The photo could not be read, so upload it again.');}):'';
       $('terms').value=text;
       $('terms').oninput();
       attachPhoto(photo,file.name);
+      viewer.setSource(txt ? null : {file,regions,text:$('terms').value});
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
     } catch(e) {
       notify(e.message);
@@ -913,7 +988,7 @@ $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
   if (!voicedLanguages.includes(language)) return notify('Listen is not available for Assamese yet. Read the report below.');
-  const cost=loanStory($('terms').value,language).story;
+  const cost=!unverifiedPhoto() && loanStory($('terms').value,language).story;
   const story=cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'';
   const text=story+spokenReport(report,language,$('terms').value,2500-story.length);
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');
@@ -947,13 +1022,15 @@ $('speak').onclick=async ()=>{
 let printState=null;
 window.addEventListener('beforeprint',()=>{
   if(printState) return;
-  printState={filter,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
+  printState={filter,charges:$('charges').open,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
   filter='all';render();
+  $('charges').open=true;
   document.querySelectorAll('.result, .result details').forEach(e=>e.open=true);
 });
 window.addEventListener('afterprint',()=>{
   if(!printState)return;
   filter=printState.filter;render();
+  $('charges').open=printState.charges;
   document.querySelectorAll('.result').forEach((e,i)=>e.open=printState.open[i]);
   printState=null;
 });
