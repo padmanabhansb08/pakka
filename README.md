@@ -1,88 +1,140 @@
-# Bareeki
+# Bareeki (बारीकी)
 
-**He said no fee. It really costs 17.06% a year.**
+**Check what a loan or insurance agent promised against what the paperwork says.**
 
-**[Try it live](https://pakka-0iod.onrender.com)** · **[Watch the demo](https://pakka-0iod.onrender.com/demo.mp4)** · Save More Money, [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
+[Try Bareeki](https://pakka-0iod.onrender.com) · [Watch the demo](https://pakka-0iod.onrender.com/demo.mp4) · [Run locally](#run-locally) · [See the results](#evaluation)
 
-*Bareeki* (बारीकी) means fine detail. Say what a loan or insurance agent promised, add the paper, and see the real cost, the lines that disagree, and a message asking the agent to confirm in writing before you sign.
+Speak or type the pitch, then add the written terms as text, a photo, or a PDF. Bareeki checks each promise, shows the passage behind its verdict, and drafts a message you can send to the agent for written confirmation. For loans with enough information, it also calculates the yearly cost.
 
-<img src="docs/screens/cost-card.png" width="620" alt="Rupee card: real yearly rate 17.06%, quoted as 6.62% flat">
+## How a 6.62% flat quote becomes 17.06% a year
 
-*A fictional loan of ₹1,00,000 with a ₹2,000 fee and 12 payments of ₹8,885. Code does this sum. No model is involved.*
+Imagine an agent offers you a ₹1,00,000 loan at **6.62% flat** and says there’s no fee. The loan sheet lists a ₹2,000 upfront fee and 12 monthly payments of ₹8,885.
 
-## Try it in 30 seconds
+| Cash flow | Amount |
+| --- | ---: |
+| Amount you receive after the fee | ₹98,000 |
+| Total you repay over 12 months | ₹1,06,620 |
+| Total cost to you (interest + fee) | **₹8,620** |
 
-1. Open [the site](https://pakka-0iod.onrender.com). It opens with a saved result from a real check of this fictional loan. Free hosting can take about 30 seconds to start.
-2. Read the cost card, then the red card: the promise, the exact line against it, and what to ask.
-3. Select **Check promises** to run it again on the real models.
-4. Scroll to **Get it in writing** for the message to the agent.
+The flat quote divides ₹6,620 in interest by the original ₹1,00,000. It leaves out the fee and ignores how your balance falls with each payment. Bareeki calculates **17.06% a year** from the ₹98,000 you receive and the timing of the 12 repayments. The calculation runs entirely in code.
 
-Use fictional or redacted text only. Checks, files and recordings go to Sarvam.
+<img src="docs/screens/cost-card.png" width="620" alt="Bareeki’s cost card compares the quoted 6.62% flat rate with the calculated yearly rate of 17.06%.">
 
-![A Hindi pitch against an English loan photo: real rate 18.09%, "no processing fee" contradicted by a ₹3,000 fee](docs/screens/hindi.png)
-*A Hindi pitch checked against a photo of a fictional loan sheet. Real Sarvam output.*
+Here’s one way to follow up with the agent.
 
-## What each Sarvam product does
+> You said there was no fee, but the loan sheet lists a ₹2,000 charge. Can you confirm in writing how much will reach my account?
 
-| Product | Its job here | Code |
-| --- | --- | --- |
-| Saaras v4 | Writes down a spoken pitch | [sarvam.mjs](sarvam.mjs#L409) |
-| Sarvam Dictate | Writes down a long recording, up to 3 minutes | [sarvam.mjs](sarvam.mjs#L383) |
-| Document AI | Reads a photo or PDF of the terms, tables included | [sarvam.mjs](sarvam.mjs#L350) |
-| Sarvam 105B | Lists each promise in the pitch | [sarvam.mjs](sarvam.mjs#L273) |
-| Sarvam Prism | Picks each verdict and the line that decides it | [sarvam.mjs](sarvam.mjs#L312) |
-| Clef | Checks that amounts read from a photo are really in it | [sarvam.mjs](sarvam.mjs#L245) |
-| Bulbul v4 Flash | Reads the report aloud | [sarvam.mjs](sarvam.mjs#L419) |
-| Sarvam Translate | Reads a quoted line in your language | [sarvam.mjs](sarvam.mjs#L431) |
-| Token Factory (Gemma 4) | Explains a quoted line in everyday words | [sarvam.mjs](sarvam.mjs#L447) |
-| Content Studio | Dubs a recorded pitch into your language, in a preset voice | [sarvam.mjs](sarvam.mjs#L464) |
-| Cowork (Managed Agents) | An agent with no tools that answers from your written terms | [ask.mjs](ask.mjs#L54) |
-| Voice Agents | Plays the salesperson so you can practise. [Needs setup](docs/voice-agent.md): not set up on the live site, so its button is hidden | [voice.mjs](voice.mjs#L16) |
+## Try the example
 
-Code copies the quoted line and builds the question, so neither can be invented. Weak evidence gives **Needs review**, not a guess. [How it works](docs/HOW-IT-WORKS.md) has the rules, what each product receives, privacy and hosting.
+1. [Open the live app](https://pakka-0iod.onrender.com). It starts with a saved result from a Sarvam check of this fictional loan. The free host can take about 30 seconds to wake up.
+2. Read the cost card, then compare the promise with the exact wording from the loan sheet on the red card.
+3. Select **Check promises** to run the example again with Sarvam.
+4. Scroll to **Get it in writing** to see the message for the agent.
 
-## Languages
+> **Privacy** — Use fictional or redacted material only. Sarvam receives the content you submit for live checks, including uploaded files and recordings.
 
-Speak the promise in English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu. Assamese can be typed: speaking it has not been tried, **Listen** does not read it, and a short sentence with neither ৰ nor ৱ nor a common Assamese word is taken for Bengali. The paper can be in another language, such as English.
+The pitch and the document can be in different languages. In this second example, the agent speaks Hindi and the English loan sheet lists a ₹3,000 fee.
 
-The page is in English, Hindi and Tamil. No fluent speaker has checked the Hindi and Tamil wording, or the message wording for the other languages, which came from Sarvam Translate.
+![Sarvam’s result for a Hindi pitch and an English loan sheet. The promise of no processing fee conflicts with a ₹3,000 charge. The yearly rate is 18.09%.](docs/screens/hindi.png)
 
-## Results
+## Run locally
 
-All documents are fictional and the project wrote the labels. These results do not measure real-world accuracy.
+You’ll need [Node.js](https://nodejs.org) **22.13 or later**. Run the commands for your shell from the repository root.
 
-**58 labelled promises** in English, Hindi, Tamil and Telugu, through the real API. Every recorded run:
-
-| Setup | Correct of 58, per run | Wrong |
-| --- | --- | --- |
-| Prism alone | 57 | 0 |
-| Clef also had to agree | 55, 56 | 0 |
-| Clef checks photos only | 56, 57, 57, 57 | 0 |
-| Current: code builds the questions | 57, 57, 57, 57 | 0 |
-
-The rest went to review. As a second judge, Clef caught no wrong verdict and doubted true ones, so it now only checks photos.
-
-**25 fictional loan sheets**, labelled before the cost reader saw them. First run: 19 right, 3 with no card where one was due, and 3 with a **wrong figure**. After fixing the causes, all 25 are right. A second set of 41 new sheets then gave 13 more wrong figures, such as weekly loans read as monthly. The card now needs proof that payments are monthly, and all 41 are right. Expect misses on new wording.
-
-**Other checks:** one three-promise pitch in each of eleven Indian languages against English terms gave the expected verdicts and lines, through the real API. Thirty translated loan lines kept their amounts. `npm test` runs 242 tests offline.
-
-## Limits
-
-- Not tried on a real phone, in Safari or with a physical microphone. No real voice call has been made.
-- Real lender papers, photographed paper and noisy rooms have not been tested.
-- The cost card assumes one upfront fee and equal monthly payments. It does not add GST, other charges or rate changes. When money is held back another way, it shows no figure.
-- A model can pick the wrong line and OCR can misread. Check the original.
-- This is not legal or financial advice.
-
-## Setup
-
-Needs [Node.js](https://nodejs.org) 22.13 or newer and nothing else.
+**Bash or Zsh**
 
 ```sh
 cp -n .env.example .env
 npm start
 ```
 
-Open http://127.0.0.1:4173. Without a key the app runs in Demo mode. For the live AI, put a key from [Indus](https://indus.sarvam.ai/key-management) after `SARVAM_API_KEY=` in `.env`, restart, select **Demo mode**, then **Enable Sarvam mode**. Never commit `.env` or paste the key into a chat.
+**PowerShell**
 
-The project was first called Pakka?, so its links still use that word.
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm start
+```
+
+Open [127.0.0.1:4173](http://127.0.0.1:4173). You can explore **Demo mode** without an API key.
+
+### Enable live checks
+
+1. Create a key in [Sarvam Indus](https://indus.sarvam.ai/key-management).
+2. In `.env`, paste the key after `SARVAM_API_KEY=`. Keep the file out of Git and the key out of chat.
+3. Restart the server with `npm start`.
+4. In the app, select **Demo mode** → **Enable Sarvam mode**.
+
+Run `npm test` for the 242 offline tests.
+
+## How Bareeki checks a promise
+
+Bareeki transcribes the pitch, reads the document, and separates the pitch into individual promises. For each promise, Prism selects a verdict and the passage that supports it. The app copies the quotation from the document text and builds the follow-up question in code. If the evidence is weak, the result is **Needs review**.
+
+### Sarvam integrations
+
+| Step | Product | What it does |
+| --- | --- | --- |
+| Capture a pitch | [Saaras v4](sarvam.mjs#L409) | Transcribes a spoken pitch. |
+| Upload a recording | [Sarvam Dictate](sarvam.mjs#L383) | Transcribes recordings up to three minutes long. |
+| Read the terms | [Document AI](sarvam.mjs#L350) | Extracts text and tables from photos and PDFs. |
+| Check amounts | [Clef](sarvam.mjs#L245) | Checks amounts extracted from a photo against the image. |
+| Identify promises | [Sarvam 105B](sarvam.mjs#L273) | Lists the individual claims in the pitch. |
+| Compare each claim | [Sarvam Prism](sarvam.mjs#L312) | Selects a verdict and the relevant line from the terms. |
+| Listen to the report | [Bulbul v4 Flash](sarvam.mjs#L419) | Reads the findings aloud. |
+| Translate a quote | [Sarvam Translate](sarvam.mjs#L431) | Translates the selected passage into your language. |
+| Explain a quote | [Token Factory (Gemma 4)](sarvam.mjs#L447) | Explains the passage in everyday language. |
+| Dub a pitch | [Content Studio](sarvam.mjs#L464) | Revoices a recording in your language using a preset voice. |
+| Ask a question | [Cowork (Managed Agents)](ask.mjs#L54) | Answers from the written terms without access to tools. |
+| Practise a conversation | [Voice Agents](voice.mjs#L16) | Plays the salesperson. This requires [separate setup](docs/voice-agent.md), so the live site hides the button. |
+
+Read [How it works](docs/HOW-IT-WORKS.md) for the decision rules, the data each service receives, privacy, and hosting.
+
+## Languages
+
+- **Spoken pitches** work in Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, and Telugu.
+- **Typed Assamese** is supported. Short text without ৰ, ৱ, or a common Assamese word may be identified as Bengali. Spoken Assamese is untested, and **Listen** cannot read it aloud.
+- **The interface** is available in English, Hindi, and Tamil. The Hindi and Tamil interface text and the translated messages in other languages came from Sarvam Translate and have yet to be reviewed by fluent speakers.
+
+## Evaluation
+
+The project team wrote the fictional documents and assigned the expected answers. These results describe those examples only. They don’t establish accuracy on real loan or insurance documents.
+
+### Promise checks
+
+Each run used the live API to check the same **58 labelled promises** in English, Hindi, Tamil, and Telugu. Each number below represents one run. Every promise outside the correct count went to **Needs review**.
+
+| Configuration | Correct out of 58, by run | Incorrect verdicts |
+| --- | --- | ---: |
+| Prism alone | 57 | 0 |
+| Prism and Clef had to agree | 55, 56 | 0 |
+| Clef checked photos only | 56, 57, 57, 57 | 0 |
+| Current version, with questions built in code | 57, 57, 57, 57 | 0 |
+
+Requiring Clef to agree sent more correct answers to review and caught no incorrect verdicts. Bareeki now uses Clef only to check amounts in photos.
+
+### Loan calculations
+
+| Fictional loan sheets | First pass | After fixes on the same sheets |
+| --- | --- | --- |
+| 25 labelled in advance | 19 correct, 3 missing cards, 3 incorrect figures | 25 correct |
+| 41 new examples | 13 incorrect figures, including weekly payments treated as monthly | 41 correct |
+
+The second set exposed a payment frequency problem. Bareeki now requires evidence that payments are monthly before showing a rate. Unfamiliar wording can still lead to errors.
+
+### Language checks
+
+The live API returned the expected verdicts and passages for one three-promise pitch in each of 11 Indian languages against English terms. A separate translation check preserved the amounts in all 30 loan passages.
+
+## Limits
+
+- **Loan costs** assume one upfront fee and equal monthly payments. The calculation excludes GST, other charges, and rate changes. If money is withheld in another way, Bareeki leaves the rate blank.
+- **Evidence** can be wrong. Text recognition can misread a document, and a model can select the wrong passage. Compare quoted lines and amounts with the original before relying on them.
+- **Untested conditions** include real lender documents, photos of printed paperwork, and noisy rooms. The team has yet to try the app on a phone, in Safari, with a physical microphone, or on a live voice call.
+
+Bareeki does not provide legal or financial advice.
+
+---
+
+*Bareeki* (बारीकी) means “fine detail.” The project began as *Pakka?*, which is why the repository and demo URLs still use that name.
+
+Built for the **Save More Money** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon).
