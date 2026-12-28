@@ -2,6 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { linesOf, splitPitch, limits, speechLanguages, voicedLanguages, speechLanguage } from './public/core.mjs';
 import { tableText } from './tables.mjs';
 import { read } from './amounts.mjs';
+import { loanFacts } from './public/loan.mjs';
 import { asker } from './ask.mjs';
 import { caller } from './voice.mjs';
 
@@ -221,9 +222,29 @@ export function readPages(result, regions = []) {
   return text;
 }
 
+// Bound in-flight calls per check, preserve the input order and stop sibling
+// requests if a dependency fails. A partial response cannot establish absence.
+async function mapBatches(values, work, parent) {
+  const stop = new AbortController();
+  const signal = parent ? AbortSignal.any([parent,stop.signal]) : stop.signal;
+  const output = new Array(values.length);
+  let next = 0;
+  async function worker() {
+    while (next < values.length) {
+      signal.throwIfAborted();
+      const index = next++;
+      try { output[index] = await work(values[index],signal); }
+      catch (error) { stop.abort(error); throw error; }
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(3,values.length)},worker));
+  return output;
+}
+
 export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
   // once: the request is never repeated, because Sarvam would bill it again.
-  async function api(path, data, {once = false, method} = {}) {
+  async function api(path, data, {once = false, method, signal} = {}) {
+    signal?.throwIfAborted();
     if (!key) throw new Problem('Sarvam is not connected. Add the key to .env and restart.', 503);
     const headers = { 'api-subscription-key': key };
     let body;
@@ -236,12 +257,15 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       let response;
       // 429 and 503 mean the request was not processed, so a repeat cannot be charged twice.
       for (let attempt = 0; ; attempt++) {
+        const deadline = AbortSignal.timeout(65000);
         response = await send('https://api.sarvam.ai' + path, {
-          method: method || (body ? 'POST' : 'GET'), headers, body, redirect: 'error', signal: AbortSignal.timeout(65000)
+          method: method || (body ? 'POST' : 'GET'), headers, body, redirect: 'error',
+          signal:signal ? AbortSignal.any([signal,deadline]) : deadline
         });
         if (once || ![429,503].includes(response.status) || attempt >= RETRY_WAITS.length) break;
         const asked = Number(response.headers?.get?.('retry-after')) * 1000;
-        await delay(asked > 0 ? Math.min(asked, 10000) : RETRY_WAITS[attempt]);
+        await response.body?.cancel?.();
+        await delay(asked > 0 ? Math.min(asked, 10000) : RETRY_WAITS[attempt],undefined,{signal});
       }
       if (!response.ok) {
         if ([401,403].includes(response.status)) throw new Problem('Sarvam rejected the key. Demo mode still works. If this is your server, check .env and restart.', 502);
@@ -250,33 +274,60 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
       }
       return response.status === 204 ? {} : await response.json();
     } catch (err) {
+      signal?.throwIfAborted();
       if (err instanceof Problem) throw err;
       throw new Problem('Could not reach Sarvam, so try again in a moment; no result was assumed.', 502);
     }
   }
-  // Terms read from a photo can carry a misread amount, which would make a promise look contradicted
-  // or supported when it is not. Clef looks for those amounts in the photo. It has no say over
-  // Prism's verdict otherwise, and when it gives no answer the verdict stays, marked as unchecked.
-  async function matchPhoto(results, items, lines, photo) {
-    const questions = {};
-    results.forEach(({verdict, quote}, i) => {
-      if (photo && (verdict === 'contradicted' || verdict === 'supported') && read(quote.replace(CLAUSE_NUMBER, '')).amounts.length)
-        questions['a'+i] = {type:'noul', instructions: GUARD + 'Does the attached image show the same amounts as this line: ' + JSON.stringify(oneLine(quote))};
+  // Reuse the same photo question when a promise and a calculation cite
+  // the same line. Only the live UI requests the extra calculation evidence.
+  async function matchPhoto(results, lines, photo, fields, signal) {
+    if (!photo) return results;
+    const byLine = new Map();
+    function include(line, quote, key) {
+      if (!byLine.has(line)) byLine.set(line, {key,quote});
+    }
+    results.forEach(({verdict, line, quote}, i) => {
+      if ((verdict === 'contradicted' || verdict === 'supported') && read(quote.replace(CLAUSE_NUMBER, '')).amounts.length)
+        include(line,quote,'a'+i);
     });
-    if (!Object.keys(questions).length) return results;
-    let answers;
-    try {
-      answers = (await api('/v2/systemone', {model:'clef', state:{document:lines}, questions, images:[photo]}))?.answers;
-    } catch {}
-    return results.map((result, i) => {
-      if (!questions['a'+i]) return result;
-      const match = answers?.['a'+i]?.noul;
-      if (!(match >= 0 && match <= 1)) return {...result, photoUnchecked:true};
-      if (match >= PHOTO_MATCH) return {...result, photoChecked:true};
-      return {...result, verdict:'review', reason:REASONS.photo};
+    for (const [name, field] of Object.entries(fields || {}))
+      include(field.line,field.quote,'cost_'+name);
+
+    const status = new Map();
+    const entries = [...byLine];
+    for (let start = 0; start < entries.length; start += QUESTIONS_PER_REQUEST) {
+      const batch = entries.slice(start,start+QUESTIONS_PER_REQUEST);
+      const questions = Object.fromEntries(batch.map(([, {key,quote}]) => [key, {
+        type:'noul', instructions: GUARD + 'Does the attached image show the same amounts as this line: ' + JSON.stringify(oneLine(quote))
+      }]));
+      let answers;
+      try {
+        answers = (await api('/v2/systemone', {model:'clef', state:{document:lines}, questions, images:[photo]}, {signal}))?.answers;
+      } catch {
+        signal?.throwIfAborted();
+        // Unavailable evidence must never count as a match.
+      }
+      for (const [line,{key}] of batch) {
+        const score = answers?.[key]?.noul;
+        status.set(line,!Number.isFinite(score) || score < 0 || score > 1 ? 'unchecked'
+          : score >= PHOTO_MATCH ? 'matched' : 'mismatch');
+      }
+    }
+    const items = results.map(result => {
+      if (!['contradicted','supported'].includes(result.verdict)) return result;
+      switch (status.get(result.line)) {
+        case 'unchecked': return {...result, photoUnchecked:true};
+        case 'matched': return {...result, photoChecked:true};
+        case 'mismatch': return {...result, verdict:'review', reason:REASONS.photo};
+        default: return result;
+      }
     });
+    if (!fields) return items;
+    const figures = Object.entries(fields).map(([name,{line}])=>({name,line,status:status.get(line)}));
+    return {items,figures};
   }
-  async function check(data) {
+  async function check(data, {signal} = {}) {
     const pitch = validateText(data?.pitch, limits.pitch, 'the pitch');
     validateText(data?.terms, limits.terms, 'the document text');
     const terms = data.terms;
@@ -284,12 +335,12 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     if (photo && (typeof photo !== 'string' || photo.length > PHOTO_CHARS || !PHOTO.test(photo)))
       throw new Problem('The photo could not be read, so upload it again.');
     const lines = linesOf(terms);
-    const list = async piece => {
+    const list = async (piece,batchSignal) => {
       const response = await api('/v2/chat/completions', {
         model: 'sarvam-105b', reasoning_effort: null, temperature: 0, max_tokens: 2000,
         response_format: claimList,
         messages: [{role:'system', content:prompt}, {role:'user', content:JSON.stringify({pitch:piece})}]
-      });
+      }, {signal:batchSignal});
       try {
         const found = JSON.parse(response?.choices?.[0]?.message?.content)?.claims;
         return Array.isArray(found) ? found : [];
@@ -298,12 +349,13 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     // The model can alter an amount while copying, skip a sentence or return cut-off
     // JSON. Use its text only for exact copies, and check the original sentence for the rest.
     // It sometimes answers with an English translation or nonsense, so ask once more.
-    const ask = async piece => {
-      const usable = found => found.some(c => typeof c?.claim === 'string' && splitPitch(piece).some(part => locate(part, c.claim)));
-      const found = await list(piece);
-      return usable(found) ? found : list(piece);
+    const ask = async (piece,batchSignal) => {
+      const parts = splitPitch(piece);
+      const found = await list(piece,batchSignal);
+      const usable = found.some(c => typeof c?.claim === 'string' && parts.some(part => locate(part, c.claim)));
+      return usable ? found : list(piece,batchSignal);
     };
-    const claims = (await Promise.all(piecesOf(pitch).map(ask))).flat();
+    const claims = (await mapBatches(piecesOf(pitch),ask,signal)).flat();
     const items = [];
     for (const part of splitPitch(pitch)) {
       const found = [];
@@ -322,10 +374,12 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     // Prism picks both the verdict and the line. It sees the document and one promise
     // per question, not the rest of the pitch, which made it doubt true promises.
     const decisions = async asked => {
-      const entries = Object.entries(asked), requests = [];
+      const entries = Object.entries(asked), batches = [];
       for (let i = 0; i < entries.length; i += QUESTIONS_PER_REQUEST)
-        requests.push(api('/v2/systemone', {model:'sarvam-prism', state:{document:lines}, questions:Object.fromEntries(entries.slice(i, i + QUESTIONS_PER_REQUEST))}));
-      return Object.assign({}, ...(await Promise.all(requests)).map(r => r?.answers || {}));
+        batches.push(Object.fromEntries(entries.slice(i,i + QUESTIONS_PER_REQUEST)));
+      const replies = await mapBatches(batches,(questions,batchSignal) =>
+        api('/v2/systemone', {model:'sarvam-prism', state:{document:lines}, questions}, {signal:batchSignal}),signal);
+      return Object.assign({}, ...replies.map(r => r?.answers || {}));
     };
     const groups = [];
     for (let i = 0; i < lines.length; i += LINES_PER_QUESTION) groups.push(lines.slice(i, i + LINES_PER_QUESTION));
@@ -360,7 +414,8 @@ export function sarvam(key, send = fetch, delay = wait, { voice } = {}) {
     const results = items.map((item, i) => item.valid && isPromise(item, answers['p'+i]?.noul) ?
       decide(item, answers['v'+i]) : review(item, item.found && item.row));
     if (!results.length) throw new Problem('No promises found. Enter a specific statement from the pitch.', 422);
-    return matchPhoto(results, items, lines, photo);
+    const fields = photo && data.verifyCost === true ? loanFacts(terms).found : null;
+    return matchPhoto(results, lines, photo, fields, signal);
   }
   async function document(file, language) {
     const form = new FormData();

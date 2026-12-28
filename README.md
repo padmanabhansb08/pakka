@@ -6,6 +6,8 @@
 
 Speak or type the pitch, then add the written terms as text, a photo, or a PDF. Bareeki checks each promise, shows the passage behind its verdict, and drafts a message you can send to the agent for written confirmation. For loans with enough information, it also calculates the yearly cost.
 
+**Save More Money · Try the ₹2,520 example** — Open [Bareeki](https://pakka-0iod.onrender.com) and select **Compare loans**. The two fictional offers have the same loan amount and term. The second saves ₹1,500 upfront and ₹85 a month for 12 months. Change either fee or EMI to see where that difference comes from. No login, upload or API key is needed for this example.
+
 ## How a 6.62% flat quote becomes 17.06% a year
 
 Imagine an agent offers you a ₹1,00,000 loan at **6.62% flat** and says there’s no fee. The loan sheet lists a ₹2,000 upfront fee and 12 monthly payments of ₹8,885.
@@ -48,11 +50,15 @@ The summary counts contradictions, supported promises, and open questions. Open 
 | **View evidence** | Move through highlighted lines and pages. Select a line and choose **Edit text** to correct the transcription. |
 | **Compare loans** | Compare up to three offers using the editable figures, pasted terms, or uploaded files. The personal loan example includes a second fictional offer. **Clear offers** starts a blank comparison. |
 
-The two sample offers cost ₹8,620 and ₹6,100 to borrow, a difference of ₹2,520. The comparison ranks costs only for equal principal amounts and terms. Check the net amount received and any excluded costs too. Comparison entries are kept in memory until you clear them, change the written terms, or leave the page.
+The two sample offers cost ₹8,620 and ₹6,100 to borrow. Compare the cash received as well as the total cost. You can review the [comparison arithmetic](public/offers.mjs) and [loan calculator](public/core.mjs#L305) independently of Sarvam.
+
+The comparison pauses while you import an offer. Confirm the four extracted figures against the original before using them. If principal or term differs, or the reader flags a variable rate or excluded costs, you’ll see the figures without a lowest-cost label. Comparison entries stay in memory until you clear them, change the written terms, or leave the page.
 
 The charge scan recognises common wording in English, Hindi and Tamil. A highlighted clause may include a waiver or apply only in certain situations. The scan can miss other wording. Its findings are separate from the loan total, which already includes the upfront fee.
 
 PDF and image imports require Sarvam mode. The evidence viewer renders the original locally. When the scan provides page coordinates, it highlights the source block, which may be an entire table. Edited text and scans without coordinates still have numbered text highlights.
+
+For a photo, **Check promises** asks Clef to verify the loan figures against the image. When a figure is uncertain, open its row to compare it with the original. PDFs and local charge scans also need manual confirmation of extracted figures. Correcting the text resets that confirmation.
 
 ## Run locally
 
@@ -76,7 +82,7 @@ npm start
 
 Open [127.0.0.1:4173](http://127.0.0.1:4173). You can explore **Demo mode** without an API key.
 
-The install step supplies PDF.js for the original PDF preview. The single-file offline demo built by `npm run demo` supports text evidence, charge scans, and loan comparisons.
+The install step supplies PDF.js for the original PDF preview and esbuild for the demo. Run `npm run demo` to create `artifacts/Bareeki.html`. Open the file directly to try text evidence, charge scans, and comparisons without a server or key.
 
 ### Enable live checks
 
@@ -95,17 +101,17 @@ Bareeki transcribes the pitch, reads the document, and separates the pitch into 
 
 | Step | Product | What it does |
 | --- | --- | --- |
-| Capture a pitch | [Saaras v4](sarvam.mjs#L409) | Transcribes a spoken pitch. |
-| Upload a recording | [Sarvam Dictate](sarvam.mjs#L383) | Transcribes recordings up to three minutes long. |
-| Read the terms | [Document AI](sarvam.mjs#L350) | Extracts text and tables from photos and PDFs. |
-| Check amounts | [Clef](sarvam.mjs#L245) | Checks amounts extracted from a photo against the image. |
-| Identify promises | [Sarvam 105B](sarvam.mjs#L273) | Lists the individual claims in the pitch. |
-| Compare each claim | [Sarvam Prism](sarvam.mjs#L312) | Selects a verdict and the relevant line from the terms. |
-| Listen to the report | [Bulbul v4 Flash](sarvam.mjs#L419) | Reads the findings aloud. |
-| Translate a quote | [Sarvam Translate](sarvam.mjs#L431) | Translates the selected passage into your language. |
-| Explain a quote | [Token Factory (Gemma 4)](sarvam.mjs#L447) | Explains the passage in everyday language. |
-| Dub a pitch | [Content Studio](sarvam.mjs#L464) | Revoices a recording in your language using a preset voice. |
-| Ask a question | [Cowork (Managed Agents)](ask.mjs#L54) | Answers from the written terms without access to tools. |
+| Capture a pitch | [Saaras v4](sarvam.mjs#L483) | Transcribes a spoken pitch. |
+| Upload a recording | [Sarvam Dictate](sarvam.mjs#L457) | Transcribes recordings up to three minutes long. |
+| Read the terms | [Document AI](sarvam.mjs#L420) | Extracts text, tables and source regions from photos and PDFs. |
+| Check amounts | [Clef](sarvam.mjs#L284) | Compares amounts on cited lines and calculator inputs with the original photo. |
+| Identify promises | [Sarvam 105B](sarvam.mjs#L340) | Lists the individual claims in the pitch. |
+| Compare each claim | [Sarvam Prism](sarvam.mjs#L381) | Selects a verdict and the relevant line from the terms. |
+| Listen to the report | [Bulbul v4 Flash](sarvam.mjs#L493) | Reads the findings aloud. |
+| Translate a quote | [Sarvam Translate](sarvam.mjs#L505) | Translates the selected passage into your language. |
+| Explain a quote | [Token Factory (Gemma 4)](sarvam.mjs#L521) | Explains the passage in everyday language. |
+| Dub a pitch | [Content Studio](sarvam.mjs#L538) | Revoices a recording in your language using a preset voice. |
+| Ask a question | [Cowork (Managed Agents)](ask.mjs#L65) | Answers from the written terms without access to tools. |
 | Practise a conversation | [Voice Agents](voice.mjs#L16) | Plays the salesperson. This requires [separate setup](docs/voice-agent.md), so the live site hides the button. |
 
 Read [How it works](docs/HOW-IT-WORKS.md) for the decision rules, the data each service receives, privacy, and hosting.

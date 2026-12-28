@@ -6,7 +6,7 @@ import { sarvam, Problem } from './sarvam.mjs';
 import { voiceFrom } from './voice.mjs';
 
 const assets = new Map([['/', 'index.html'], ['/index.html','index.html'], ['/app.mjs','app.mjs'],
-  ...['insights','viewer','compare','dashboard'].map(name => ['/'+name+'.mjs', name+'.mjs']),
+  ...['insights','viewer','compare','dashboard','client','verification','offers'].map(name => ['/'+name+'.mjs', name+'.mjs']),
   ['/pdf.mjs','../node_modules/pdfjs-dist/legacy/build/pdf.min.mjs'],
   ['/pdf.worker.mjs','../node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'],
   ['/core.mjs','core.mjs'], ['/style.css','style.css'],
@@ -115,9 +115,20 @@ export function makeServer(key, service=sarvam(key), {publicHost='', perVisitor=
         const raw = await bodyOf(req,id === 'check' ? 3*1024*1024 : 128*1024);
         let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch { throw new Problem('Invalid JSON.'); }
-        return json(200,await service[id](data));
+        if (id !== 'check') return json(200,await service[id](data));
+        // A user can edit the pitch or cancel a check while Prism is running.
+        // Stop issuing work for the old document as soon as the tab disconnects.
+        const cancelled = new AbortController();
+        const stop = () => cancelled.abort();
+        res.once('close',stop);
+        try {
+          if (res.destroyed) return;
+          const result = await service.check(data,{signal:cancelled.signal});
+          if (!res.destroyed) json(200,result);
+        } finally { res.off('close',stop); }
       } finally { active--; }
     } catch(err) {
+      if (res.destroyed) return;
       if (err instanceof Problem) return json(err.status,{error:err.message});
       json(500,{error:'Could not complete this operation. No result was assumed. Try again.'});
     }

@@ -1,0 +1,44 @@
+// An OCR result can supply calculator inputs even when none of the
+// salesperson's promises mention them. Bind approval to this document only.
+const labels = {
+  principal:'Loan amount', fee:'Processing fee', payment:'Monthly EMI', months:'Months'
+};
+export function createVerification({node,button,rupees,open}) {
+  let scanned = false, confirmed = false, checks = [];
+  function reset(fromFile=false) {
+    scanned = fromFile;
+    confirmed = false;
+    checks = [];
+  }
+  function edited() {
+    reset(scanned);
+  }
+  function record(figures) {
+    if (!scanned) return;
+    checks = Array.isArray(figures) ? figures : [];
+    confirmed = false;
+  }
+  function matched(name,field) {
+    return checks.some(check=>check.name===name && check.line===field.line && check.status==='matched');
+  }
+  function pending(facts) {
+    return scanned && !confirmed && Object.entries(facts?.found || {}).some(([name,field])=>!matched(name,field));
+  }
+  function draw(box,facts,finish) {
+    box.append(node('p','','Compare the highlighted amounts with your original. Correct any errors before confirming.'));
+    const list = node('div','verifyFields');
+    for (const [name,field] of Object.entries(facts.found)) {
+      const row = button('','verifyRow',()=>open(field.line));
+      const value = name==='months' ? String(field.value) : rupees.format(field.value);
+      const check = checks.find(c=>c.name===name && c.line===field.line);
+      const state = matched(name,field) ? 'Photo match' : check?.status==='mismatch' ? 'Possible misread' : 'Check original';
+      row.append(node('span','',labels[name]),node('strong','',value),node('small','',state),'L'+field.line+' ↗');
+      list.append(row);
+    }
+    box.append(list,button('I’ve checked these','black',()=>{
+      confirmed = true;
+      finish();
+    }));
+  }
+  return {reset,edited,record,pending,draw};
+}

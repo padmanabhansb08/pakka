@@ -88,7 +88,8 @@ function placed(row) {
 function candidates(name, text, row) {
   const { amounts } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
   // The whole row, so a split never drops a condition.
-  const doubtful = conditional.test(row) || name === 'payment' && totalled.test(row);
+  const doubtful = conditional.test(row) || name === 'payment' && totalled.test(row)
+    || amounts.some(amount => amount.sign < 0);
   if (name === 'months') {
     const counted = COUNT.exec(text), lengths = amounts.map(a => /^(\d+)mo$/.exec(a.length || '')?.[1]).filter(Boolean).map(Number);
     return [...new Set([...(counted ? [Number(counted[1] ?? counted[2] ?? counted[3])] : []), ...lengths])].map(value => ({ value, vague:doubtful }));
@@ -97,7 +98,14 @@ function candidates(name, text, row) {
     const gst = /gst|tax|जीएसटी|ஜிஎஸ்டி/u.test(text) && !/inclu|सहित|உட்பட/u.test(text);
     if (money.length) return money.map(a => ({ value:a.value, gst, vague:doubtful || !!a.bound }));
     const share = amounts.filter(a => a.unit === '%');
-    if (share.length) return share.filter(a => a.value !== 18 || !gst).map(a => ({ percent:a.value, gst, vague:doubtful || !!a.bound }));
+    if (share.length) {
+      // A rate on an EMI, the outstanding balance or a recurring period
+      // cannot be applied once to the original loan principal.
+      const wrongBase = /outstanding|unpaid|remaining balance|per (?:month|year)|annually|of (?:the )?emi\b/u.test(row);
+      return share.filter(a => a.value !== 18 || !gst).map(a => ({
+        percent:a.value, gst, vague:doubtful || wrongBase || !!a.bound || !!a.period
+      }));
+    }
     return nil.test(text) ? [{ value:0, vague:doubtful }] : [];
   }
   return money.map(a => ({ value:a.value, vague:doubtful || !!a.bound }));

@@ -27,11 +27,12 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
     if (!key) throw new Problem('Sarvam is not connected. Add the key to .env and restart.', 503);
     let response, text;
     try {
-      response = await send(BASE + path, { method, redirect:'error', signal:AbortSignal.timeout(65000),
+      response = await send(BASE + path, { method, redirect:'error', signal:AbortSignal.timeout(method==='DELETE' ? 5000 : 65000),
         headers:{ Authorization:'Bearer ' + key, 'X-Panja-Origin':'managed_agents', 'Content-Type':'application/json' },
         ...(body ? { body:JSON.stringify(body) } : {}) });
       text = await response.text();
     } catch { throw new Problem('Could not reach the Sarvam agent. No answer was assumed. Ask again.', 502); }
+    if (method==='DELETE' && response.status===404) return;
     if (!response.ok) throw new Problem('The Sarvam agent returned ' + response.status + '. Try again later.', 502);
     return text;
   }
@@ -51,6 +52,16 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
   const reply = stream => stream.split('\n').filter(line => line.startsWith('data: ')).map(line => json(line.slice(6)))
     .find(event => event?.type === 'data-output')?.data?.output;
 
+  // Deletion is idempotent. Retrying cleanup must never replay the question.
+  async function removeSession(session) {
+    const path = '/v1/conversations/' + encodeURIComponent(session);
+    for (let attempt=0; attempt<2; attempt++) {
+      try { await call('DELETE',path); return true; }
+      catch { /* Tell the caller if both attempts fail. */ }
+    }
+    return false;
+  }
+
   return async function ask(data) {
     const question = validateText(data?.question, 300, 'your question');
     const rows = linesOf(validateText(data?.terms, limits.terms, 'the document text'));
@@ -58,20 +69,22 @@ export function asker({ key, send, Problem, linesOf, validateText, limits, addsN
     const agentId = await agent;
     const session = json(await call('POST', '/v1/conversations', { agentId }))?.id;
     if (!session) throw new Problem('The Sarvam agent could not start a session. Ask again.', 502);
-    let got;
+    let got, failure;
     try {
       const language = new Intl.DisplayNames(['en'], { type:'language' }).of(speechLanguage([question]).replace('od-', 'or-').slice(0, 2));
       const text = JSON.stringify({ answer_in:language, document:rows.map(row => ({ line:row.line, text:row.text })), question });
       got = reply(await call('POST', '/v1/responses', { id:session, agentId, message:{ id:uuid(), role:'user', parts:[{ type:'text', text }] } }));
-    } finally {
-      // The session holds the document, so it is not left on the account.
-      try { await call('DELETE', '/v1/conversations/' + encodeURIComponent(session)); } catch {}
+    } catch (error) { failure = error; }
+    const removed = await removeSession(session);
+    const cleanup = removed ? {} : {warning:'Sarvam did not confirm session deletion. Your terms and question may still be stored.'};
+    if (!got || typeof got.answer !== 'string' || !Array.isArray(got.lines)) {
+      if (!removed) throw new Problem(cleanup.warning,502);
+      throw failure || new Problem('The agent gave no usable answer. Ask again.', 502);
     }
-    if (!got || typeof got.answer !== 'string' || !Array.isArray(got.lines)) throw new Problem('The agent gave no usable answer. Ask again.', 502);
     const quotes = rows.filter(row => got.lines.includes(row.line)).slice(0, 3).map(row => ({ line:row.line, text:row.text }));
-    if (!quotes.length) return { answer:'', note:MESSAGES.none, quotes:[] };
+    if (!quotes.length) return { answer:'', note:MESSAGES.none, quotes:[], ...cleanup };
     const answer = got.answer.trim();
     return answer && answer.length <= 700 && addsNoAmount(quotes.map(q => q.text).join('\n'), answer)
-      ? { answer, note:'', quotes } : { answer:'', note:MESSAGES.unchecked, quotes };
+      ? { answer, note:'', quotes, ...cleanup } : { answer:'', note:MESSAGES.unchecked, quotes, ...cleanup };
   };
 }

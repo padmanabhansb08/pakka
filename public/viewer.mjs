@@ -21,6 +21,7 @@ export function createViewer({$,node,inspect}) {
         return canvas;
       } finally { image.close(); }
     }
+    if (typeof offlineOnly !== 'undefined') return;
     if (!pdf) {
       const file = source.file;
       const lib = await import('./pdf.mjs');

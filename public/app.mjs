@@ -3,6 +3,8 @@ import { loanStory } from './loan.mjs';
 import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
 import { createComparison } from './compare.mjs';
+import { createClient } from './client.mjs';
+import { createVerification } from './verification.mjs';
 import { createViewer } from './viewer.mjs';
 import { createDashboard } from './dashboard.mjs';
 const $ = id => document.getElementById(id);
@@ -72,11 +74,13 @@ function notify(message='') {
   $('notice').textContent=message;
   if (message && $('notice').getBoundingClientRect().top<0) $('notice').scrollIntoView({block:'center'});
 }
-let pendingControl, activeCheck, scanOnly = false, disputedLine = null;
+let pendingControl, activeCheck, scanOnly = false;
 const viewer = createViewer({$,node,inspect:line=>inspectClause({line},$('viewTerms'))});
 const dashboard = createDashboard({$,node,button,rupees,viewer});
+const verification = createVerification({node,button,rupees,open:dashboard.open});
 const comparison = createComparison({$,node,button,live:()=>live,readFile:readTermsFile});
 function busy(flag, text='', control='check') {
+  $('cancelCheck').hidden=!(flag && control==='check' && live);
   if (pendingControl) {
     pendingControl.removeAttribute('aria-busy');
     $('progress').remove();
@@ -95,42 +99,7 @@ function busy(flag, text='', control='check') {
     pendingControl.after(progress);
   }
 }
-const UNREACHABLE='Could not reach the server, so check your connection and try again; nothing you typed was lost.';
-const status=async()=>(await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(4000)})).json();
-// A free host sleeps when nobody visits. Asking how it is costs nothing, so it is woken before
-// anything is sent, and a request that uses credits is never sent twice.
-async function awake() {
-  try {
-    for(let tries=0;tries<12;tries++) {
-      try {return await status();} catch {}
-      if(!navigator.onLine) break;
-      $('waking').hidden=false;
-      await new Promise(next=>setTimeout(next,3000));
-    }
-    throw Error(UNREACHABLE);
-  } finally {$('waking').hidden=true;}
-}
-async function api(id,data,language='',seconds=0,request) {
-  if (!live || bundled) throw Error('Choose Sarvam mode to use this feature.');
-  const headers={'X-Pakka-Consent':'yes'};
-  if (language) headers['X-Pakka-Language']=language;
-  if (seconds) headers['X-Pakka-Seconds']=String(seconds);
-  if (!(data instanceof Blob)) {
-    headers['Content-Type']='application/json';
-    data=JSON.stringify(data);
-  }
-  await awake();
-  let r, body;
-  const timeout=AbortSignal.timeout(120000);
-  const signal=request ? AbortSignal.any([request.signal,timeout]) : timeout;
-  try {r=await fetch('/api/'+id,{method:'POST',headers,body:data,signal});}
-  catch {throw Error(signal.aborted?'Request timed out. Check your connection and try again.':UNREACHABLE);}
-  // A host's own error page, sent while it restarts, is not JSON.
-  try {body=await r.json();}
-  catch {throw Error(r.status>=500?'The server was restarting, so wait half a minute and try again; nothing you typed was lost.':UNREACHABLE);}
-  if(!r.ok) throw Error(body.error || 'Unable to complete your request. Try again.');
-  return body;
-}
+const {api,status,awake} = createClient({live:()=>live && !bundled,waking:$('waking')});
 function about() {
   modal('How it works',
     'Scan charges only looks for fees and conditions on this device. You can leave the pitch blank. Select a finding to see its source.',
@@ -375,6 +344,7 @@ $('askButton').onclick=async ()=>{
     const got=await api('ask',{terms:$('terms').value,question});
     if (mine!==asked) return;
     const parts=[];
+    if (got.warning) parts.push(node('p','lengthNote',got.warning));
     if (got.answer) {
       const text=node('p','',got.answer);
       text.translate=false;
@@ -427,19 +397,16 @@ function show(items,note='',saved=false,documentOnly=false) {
   $('results').replaceChildren();
   $('own').hidden=!checked;
   report=items;
-  const flagged = items.find(item=>item.photoUnchecked || item.reason);
-  if (flagged) {
-    disputedLine = flagged.line;
+  const facts = costOf();
+  const pending = verification.pending(facts);
+  if (pending) {
     comparison.reset();
     numbers([],typedCost());
-  } else if (items.some(item=>item.photoChecked && item.line===disputedLine)) {
-    disputedLine = null;
   }
   ran=note;
   filter='all';
   $('charges').open=false;
-  const facts = costOf();
-  dashboard.render($('terms').value,$('pitch').value,report,unverifiedPhoto() ? null : facts,scanOnly);
+  dashboard.render($('terms').value,$('pitch').value,report,facts,scanOnly,pending);
   render();
   const request=writtenRequest(items,$('terms').value);
   evidence=items.length ? JSON.stringify([$('pitch').value,$('terms').value,request]) : '';
@@ -456,21 +423,27 @@ function show(items,note='',saved=false,documentOnly=false) {
 }
 // The real cost, worked out by code from the written terms. Nothing here comes from a model.
 const voices={en:'en-IN',hi:'hi-IN',ta:'ta-IN'};
-const unverifiedPhoto=()=>disputedLine != null;
-const costOf=()=>report.length || scanOnly ? loanStory($('terms').value,voices[lang()]) : null;
+
+const costOf=()=> (report.length || scanOnly) ? loanStory($('terms').value,voices[lang()]) : null;
 function renderCost(fill,got=costOf()) {
   const box=$('loanCost');
   box.replaceChildren();
-  box.hidden=!got || !got.story && !(got.found.principal && got.found.payment);
+  const blocked = verification.pending(got);
+  box.hidden=!got || !blocked && !got.story && !(got.found.principal && got.found.payment);
   if(box.hidden) return;
-  const blocked = unverifiedPhoto();
-  const title=node('h3','',blocked?'Verify the amounts':got.story?'What this loan really costs':'Real cost not worked out');
+  const title=node('h3','',blocked?'Verify the amounts':!got.story?'Real cost not worked out':
+    got.notes.length?'Estimated loan cost':'What this loan really costs');
   title.id='loanCostTitle';
   box.append(title);
   box.classList.toggle('partial',blocked || !got.story);
   if (blocked) {
-    box.append(node('p','','A photo amount could not be verified. Check the original before calculating.'),
-      button('View evidence','mini',()=>dashboard.open(disputedLine)));
+    verification.draw(box,got,()=>{
+      const facts = costOf();
+      dashboard.render($('terms').value,$('pitch').value,report,facts,scanOnly,false);
+      render();
+      renderCost(true,facts);
+      reveal($('reportTitle'));
+    });
     return;
   }
   if(!got.story) {
@@ -483,7 +456,7 @@ function renderCost(fill,got=costOf()) {
   // The yearly rate is the answer, so it is the largest thing on the card. The "flat" rate
   // beside it is how the same loan can be made to sound cheap.
   const rates=node('div','rates');
-  rates.append(figure('Real rate a year',(story.effective*100).toFixed(2)+'%'));
+  rates.append(figure(got.notes.length?'Estimated annual rate':'Real rate a year',(story.effective*100).toFixed(2)+'%'));
   if(story.numbers[1]>0 && story.flat>0) rates.append(figure('An agent could quote',(story.flat*100).toFixed(2)+'% flat'));
   const figures=node('div','figures');
   figures.append(figure('You receive',rupees.format(story.received)),figure('You repay',rupees.format(story.total)));
@@ -516,9 +489,14 @@ function openCalculator() {
 }
 $('jumpCalc').onclick=openCalculator;
 $('compare').onclick=$('compareReport').onclick=()=>{
-  const sample=exampleFor($('terms').value);
-  const loan = !unverifiedPhoto() && $('terms').value.length<=limits.terms && loanStory($('terms').value).story;
-  comparison.open(loan?.numbers || [],!!sample && !!loan);
+  const terms=$('terms').value;
+  const sample=exampleFor(terms);
+  const facts = terms.length<=limits.terms ? loanStory(terms) : null;
+  if (verification.pending(facts)) {
+    if (!report.length && !scanOnly) $('scanOnly').click();
+    return reveal($('reportTitle'));
+  }
+  comparison.open(facts,!!sample && !!facts?.story);
 };
 $('editInputs').onclick=()=>reveal($('pitch'));
 $('jumpWriting').onclick=()=>reveal($('writingTitle'));
@@ -548,22 +526,38 @@ function copyFeedback(copied) {
 }
 function linkMessage() {
   if(copyTimer) copyFeedback(false);
-  $('draftWarning').hidden=!draftEdited || draftSource===evidence;
+  const stale=draftEdited && draftSource!==evidence;
+  $('draftWarning').hidden=$('approveDraft').hidden=!stale;
   $('regenerate').hidden=!draftEdited || !suggested;
-  const url='https://wa.me/?text='+encodeURIComponent($('message').value);
+  const blocked=stale || !$('message').value.trim() || !suggested;
+  $('copy').disabled=blocked;
+  if (blocked) {
+    $('whatsapp').hidden=true;
+    $('whatsapp').removeAttribute('href');
+    $('writingNote').textContent='';
+    return;
+  }
+  const url='https://wa.me/?text='+encodeURIComponent($('message').value.toWellFormed());
   const fits=url.length<8000;
   $('whatsapp').hidden=!fits;
   if(fits) $('whatsapp').href=url; else $('whatsapp').removeAttribute('href');
   $('writingNote').textContent=fits?'This opens WhatsApp with your message filled in. The agent gets nothing until you choose a contact and send it.':'This message is too long to open in WhatsApp. Copy it instead.';
 }
+$('approveDraft').onclick=()=>{
+  draftSource=evidence;
+  linkMessage();
+  $('message').focus();
+};
 $('message').oninput=()=>{
   if (!draftEdited) draftSource=evidence;
   draftEdited=$('message').value!==suggested;
   linkMessage();
 };
 $('copy').onclick=async ()=>{
+  const original=$('message').value;
   try {await navigator.clipboard.writeText($('message').value);}
   catch {$('message').select();if(!document.execCommand('copy')) {$('writingNote').textContent='Could not copy. Select the text and copy it yourself.';return;}}
+  if ($('copy').disabled || $('message').value!==original) return;
   copyFeedback(true);
   $('writingNote').textContent='Copied. Paste it into a message to the agent.';
 };
@@ -610,7 +604,7 @@ $('pitch').oninput=()=>{if(retryInto==='pitch') offerRetry();updateInputs();};
 // amount is still compared with the original.
 let termsPhoto='', previousTerms='';
 function attachPhoto(photo='',name='') {
-  disputedLine=null;
+  verification.reset();
   termsPhoto=photo;
   $('attachment').hidden=!photo;
   $('attachment').querySelector('strong').textContent=photo?name:'';
@@ -657,7 +651,7 @@ $('terms').oninput=()=>{
   if (!next.trim() || !sharesContext(previousTerms,next)) {
     attachPhoto();
     viewer.setSource(null);
-  } else if (next!==previousTerms) disputedLine = null;
+  } else if (next!==previousTerms) verification.edited();
   previousTerms=next;
   updateInputs();
   // Keep only the amounts the user typed. Sample amounts belong to the sample document.
@@ -697,6 +691,14 @@ function switchExample(id) {
   } else loadExample(id);
 }
 $('example').onchange=e=>switchExample(e.target.value);
+$('cancelCheck').onclick=()=>{
+  if (!activeCheck) return;
+  activeCheck.abort();
+  activeCheck=null;
+  busy(false);
+  notify('Check cancelled. Your inputs are still here.');
+  $('check').focus();
+};
 // On a phone the inputs are far below a report.
 $('reset').onclick=$('own').onclick=()=>switchExample('custom');
 $('scanOnly').onclick=()=>{
@@ -721,10 +723,13 @@ $('check').onclick=async ()=>{
   busy(true,'Checking promises…');
   const start=performance.now();
   try {
-    const items=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto}:{})},'',0,request) : localCheck(pitch,terms);
+    const response=live ? await api('check',{pitch,terms,...(termsPhoto?{photo:termsPhoto,verifyCost:true}:{})},'',0,request) : localCheck(pitch,terms);
     if(request.signal.aborted) return;
-    if(!items.length) throw Error('Type a complete promise to check.');
-    const judges=items.some(item=>item.photoChecked||item.reason)?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
+    const items=Array.isArray(response) ? response : response?.items;
+    if(!Array.isArray(items) || !items.length) throw Error('Type a complete promise to check.');
+    if (live && termsPhoto) verification.record(response.figures);
+    const clef=response.figures?.length || items.some(item=>item.photoChecked || item.reason || item.photoUnchecked);
+    const judges=clef?'Sarvam 105B, Sarvam Prism and Clef':'Sarvam 105B and Sarvam Prism';
     show(items,live?'Checked by '+judges+' in '+((performance.now()-start)/1000).toFixed(1)+' seconds. ':'');
     reveal($('reportTitle'));
   } catch(e) {
@@ -794,6 +799,8 @@ $('upload').onclick=()=>{
       $('terms').oninput();
       attachPhoto(photo,file.name);
       viewer.setSource(txt ? null : {file,regions,text:$('terms').value});
+      verification.reset(!txt);
+      if (!txt) numbers([],typedCost());
       notify('Check the extracted terms against the original, especially numbers and exclusions, before continuing.');
     } catch(e) {
       notify(e.message);
@@ -988,7 +995,8 @@ $('speak').onclick=async ()=>{
   if(playback) return stopAudio();
   const language=speechLanguage(report.map(x=>x.claim));
   if (!voicedLanguages.includes(language)) return notify('Listen is not available for Assamese yet. Read the report below.');
-  const cost=!unverifiedPhoto() && loanStory($('terms').value,language).story;
+  const facts=loanStory($('terms').value,language);
+  const cost=!verification.pending(facts) && facts.story;
   const story=cost&&['en-IN','hi-IN','ta-IN'].includes(language)?cost.text+' ':'';
   const text=story+spokenReport(report,language,$('terms').value,2500-story.length);
   if (text.length>2500) return notify('This report is too long to read aloud. Check a shorter pitch.');

@@ -75,6 +75,7 @@
         <div id="attachment" hidden><span>Photo for this check</span> <strong translate="no"></strong><button class="mini" id="detach">Remove photo</button></div>
         <p id="retry" class="lengthNote" hidden><span></span> <button id="retryButton" class="mini">Try again</button></p>
         <button id="check" class="check"><b data-icon="scan"></b><span>Check promises</span><b data-icon="arrow"></b></button>
+        <button id="cancelCheck" class="mini" hidden>Cancel check</button>
         <div class="inputTools">
           <button id="scanOnly" class="mini"><b data-icon="file"></b>Scan charges only</button>
           <button id="compare" class="mini"><b data-icon="layers"></b>Compare loans</button>
@@ -103,7 +104,7 @@
         </div>
         <section id="overview" aria-label="Summary" hidden></section>
         <details id="charges" class="panel" hidden>
-          <summary><b data-icon="scan"></b><span>Hidden charges &amp; conditions</span><strong id="chargeCount"></strong><b data-icon="down"></b></summary>
+          <summary><b data-icon="scan"></b><span>Hidden charges and conditions</span><strong id="chargeCount"></strong><b data-icon="down"></b></summary>
           <div id="chargeList"></div>
         </details>
         <div class="filters" role="group" aria-label="Filter promises" id="filters"></div>
@@ -114,6 +115,7 @@
         <h3 id="writingTitle" tabindex="-1"><b data-icon="chat"></b>Get it in writing</h3>
         <p>Ask the agent to confirm these points before you sign. You can edit the message.</p>
         <p id="draftWarning" class="lengthNote" role="status" hidden>Evidence changed. Review your draft before sharing.</p>
+        <button id="approveDraft" class="mini" hidden>I reviewed this draft</button>
         <div class="actions"><a id="whatsapp" class="black" target="_blank" rel="noopener noreferrer">Open in WhatsApp</a><button id="copy" class="mini"><b data-icon="copy"></b><span>Copy message</span></button><button id="practise" class="mini" hidden><b data-icon="mic"></b><span>Practise this call</span></button></div>
         <div class="editorTools">
           <button id="expandDraft" aria-expanded="false" aria-controls="message"><b data-icon="down"></b><span>Expand message</span></button>
@@ -124,7 +126,7 @@
       </section>
       <section id="askBox" class="panel" aria-labelledby="askTitle" hidden>
         <h3 id="askTitle"><b data-icon="chat"></b>Ask about your terms</h3>
-        <p>A Sarvam agent answers from your written terms. It gets the terms and your question, and the session is deleted afterwards.</p>
+        <p>Sarvam receives your terms and question. We request session deletion after each answer.</p>
         <div class="askRow"><input id="question" type="text" aria-label="Your question" placeholder="Can I close the loan early?" autocomplete="off"><button id="askButton" class="mini">Ask</button></div>
         <div id="askAnswer" role="status"></div>
       </section>

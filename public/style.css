@@ -343,6 +343,19 @@ button,select,.actions a{max-width:100%}
 .inputTools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .inputTools button{min-height:40px;text-align:center}
 .inputTools b,#charges summary b:first-child{color:var(--accent)}
+#cancelCheck,#approveDraft{margin-top:10px;color:#7c3319}
+.verifyFields{display:grid;gap:6px;margin:10px 0 14px}
+.verifyRow{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;padding:10px 12px;border:1px solid var(--border);background:#fbfaf5;font-size:13px}
+.verifyRow:hover{border-color:var(--accent)}
+.loanCost.partial .verifyRow strong{color:var(--ink);font-size:16px}
+.loanCost.partial .verifyRow small{color:#85440d;margin:0;font-weight:500}
+.verifyRow strong{justify-self:end}
+.savingMath{flex-basis:100%;padding-top:9px;border-top:1px solid #ffffff45;color:#def1e7;font-variant-numeric:tabular-nums}
+#comparisonNote .savingMath strong{font-size:15px;color:white;padding:0}
+.offerWarning:not(:empty){display:grid;gap:4px;color:#784310;background:#fff2cf;border-radius:6px;padding:8px;font-size:13px;margin-top:8px}
+.offer label.confirmAmounts{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:8px 0 0;cursor:pointer}
+.confirmAmounts input{width:18px;height:18px;accent-color:#165649}
+.offerImport .mini+.mini{margin-top:8px}
 .shortcuts{justify-content:space-between;gap:4px}
 .shortcuts button{padding:0 7px}
 .costLink{margin-top:8px;color:#e9fff5;font-size:13px;text-decoration:underline;text-underline-offset:3px}

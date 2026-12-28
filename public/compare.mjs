@@ -1,5 +1,6 @@
-import { loanCost, limits } from './core.mjs';
+import { limits } from './core.mjs';
 import { loanStory } from './loan.mjs';
+import { priceOffer, compareOffers } from './offers.mjs';
 
 const fields = ['Loan amount (₹)','Upfront fee (₹)','Monthly EMI (₹)','Months'];
 const cash = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
@@ -28,15 +29,15 @@ export function createComparison({$,node,button,live,readFile}) {
   }
   function evaluate(offer) {
     offer.error.textContent = '';
+    if (offer.pending || offer.confirm.required && !offer.confirm.checked) return null;
     const inputs = offer.inputs;
     if (inputs.some(input=>input.value==='')) return null;
     if (inputs.some(input=>!input.validity.valid)) {
       offer.error.textContent = 'Enter valid amounts and 1 to 600 whole months.';
       return null;
     }
-    const [amount,fee,emi,months] = inputs.map(input=>input.valueAsNumber);
     try {
-      return {...loanCost(amount,fee,emi,months),amount,fee,emi,months};
+      return priceOffer(inputs.map(input=>input.valueAsNumber));
     } catch (error) { offer.error.textContent = error.message; return null; }
   }
   function refresh() {
@@ -46,14 +47,14 @@ export function createComparison({$,node,button,live,readFile}) {
     table.replaceChildren();
     note.replaceChildren();
     $('addOffer').hidden = offers.length >= 3;
+    const comparison = compareOffers(values,offers.map(offer=>offer.notes));
     if (values.some(c=>!c)) {
-      note.textContent = 'Complete each offer to see the comparison.';
+      note.textContent = offers.some(o=>o.pending) ? 'Finish or discard the pending import.'
+        : offers.some(o=>o.confirm.required && !o.confirm.checked) ? 'Check the imported figures against each original before comparing.'
+        : comparison.reason;
       return;
     }
-    const comparable = values.every(c=>c.amount===values[0].amount && c.months===values[0].months);
-    const costs = values.map(c=>Math.round(c.cost*100));
-    const best = Math.min(...costs);
-    const winners = costs.map((cost,i)=>cost===best ? i : -1).filter(i=>i>=0);
+    const {winners=[],differences,lowest,saving,feeSaving,paymentSaving,months,runnerUp} = comparison;
     const results = node('table');
     const row = results.createTHead().insertRow();
     for (const name of ['Loan comparison',...names]) {
@@ -71,27 +72,34 @@ export function createComparison({$,node,button,live,readFile}) {
       values.forEach((c,i)=>{
         const cell = line.insertCell();
         cell.textContent = format(c,i);
-        if (emphasize && comparable && winners.includes(i)) cell.className = 'winner';
+        if (emphasize && winners.includes(i)) cell.className = 'winner';
       });
     }
     for (const [title,format] of metrics) addRow(title,format,title==='Cost of borrowing');
-    if (!comparable) {
-      note.textContent = 'Loan amounts or terms differ. Compare the annual rates and cash received before choosing.';
+    if (comparison.reason) {
+      note.textContent = comparison.reason;
     } else {
-      addRow('Above lowest cost',(_,i)=>cash.format((costs[i]-best)/100),true);
+      addRow('Above lowest cost',(_,i)=>cash.format(differences[i]),true);
       note.append(node('span','','Lowest calculated cost'));
-      const name = node('strong','',winners.map(i=>names[i]).join(' · ')+'  '+cash.format(best/100));
+      const name = node('strong','',winners.map(i=>names[i]).join(' · ')+'  '+cash.format(lowest));
       name.translate = false;
       note.append(name);
       if (winners.length === 1) {
-        const next = Math.min(...costs.filter(c=>c!==best));
-        note.append(node('span','',cash.format((next-best)/100)),node('span','','less than the next offer'));
+        const other = node('strong','',names[runnerUp]);
+        other.translate = false;
+        note.append(node('span','',cash.format(saving)),node('span','','less than'),other);
+        const breakdown = node('div','savingMath');
+        const sign = paymentSaving<0 ? ' − ' : ' + ';
+        breakdown.append(node('span','','Fee difference'),' '+cash.format(feeSaving)+sign,
+          node('span','','EMI difference'),' ('+cash.format(Math.abs(paymentSaving))+' × '+months+') = ',
+          node('strong','',cash.format(saving)));
+        note.append(breakdown);
       }
     }
     table.append(results);
   }
 
-  function add(values=[], sourceLabel='') {
+  function add(values=[], sourceLabel='', notes=[]) {
     const index = offers.length;
     const box = node('fieldset','offer');
     const head = node('legend','',label(index));
@@ -104,6 +112,9 @@ export function createComparison({$,node,button,live,readFile}) {
     name.oninput = refresh;
     box.append(head,name);
     const inputs = [];
+    const confirm = node('input');
+    confirm.type = 'checkbox';
+    confirm.onchange = refresh;
     const grid = node('div','offerFields');
     fields.forEach((title,i)=>{
       const field = node('label','',title), input = node('input');
@@ -112,13 +123,27 @@ export function createComparison({$,node,button,live,readFile}) {
       input.min = i===3 ? '1' : i===1 ? '0' : '0.01';
       if (i===3) input.max = '600';
       input.value = values[i] ?? '';
-      input.oninput = refresh;
+      input.oninput = ()=>{
+        if (confirm.required) confirm.checked = false;
+        refresh();
+      };
       field.append(input);
       inputs.push(input);
       grid.append(field);
     });
     const error = node('p','offerError');
     const origin = node('small','offerOrigin',sourceLabel);
+    const warning = node('div','offerWarning');
+    const accepted = node('label','confirmAmounts');
+    accepted.append(confirm,node('span','','I’ve checked these'));
+    accepted.hidden = true;
+    const offer = {box,name,inputs,error,confirm,notes,pending:false};
+    function showExclusions() {
+      warning.replaceChildren();
+      const messages = {gst:'GST on the fee is excluded.',other:'Other charges are excluded.',floating:'The rate can change.'};
+      for (const note of offer.notes) warning.append(node('span','',messages[note]));
+    }
+    showExclusions();
     const details = node('details','offerImport');
     const summary = node('summary','','Import terms');
     const text = node('textarea');
@@ -131,6 +156,18 @@ export function createComparison({$,node,button,live,readFile}) {
     const info = node('p','detailNote');
     const result = node('p','offerError');
     result.setAttribute('role','status');
+    const discard = button('Discard import','mini',()=>{
+      file.value = text.value = result.textContent = '';
+      setPending(false);
+      details.open = false;
+      summary.focus();
+    });
+    discard.hidden = true;
+    function setPending(pending) {
+      offer.pending = pending;
+      discard.hidden = !pending;
+      refresh();
+    }
     const language = node('select');
     language.setAttribute('aria-label','Document language');
     for (const [code,title] of [['en-IN','English'],['hi-IN','Hindi'],['ta-IN','Tamil'],['indic','Other Indian languages']])
@@ -144,6 +181,7 @@ export function createComparison({$,node,button,live,readFile}) {
     const load = button('Use these terms','mini',async ()=>{
       if (request) return;
       const mine = request = new AbortController();
+      setPending(true);
       const selected = file.files[0];
       result.textContent = selected ? 'Reading document…' : '';
       for (const offer of offers) offer.box.disabled = true;
@@ -156,14 +194,19 @@ export function createComparison({$,node,button,live,readFile}) {
         file.value = '';
         const facts = loanStory(terms);
         if (!facts.story) {
-          result.textContent = 'Could not confirm all four figures. The values above are unchanged. Enter them manually.';
+          result.textContent = 'Discard the import to keep the current figures, or correct the terms and try again.';
           return;
         }
         inputs.forEach((field,i)=>field.value=facts.story.numbers[i]);
+        offer.notes = facts.notes;
+        showExclusions();
+        confirm.required = true;
+        confirm.checked = false;
+        accepted.hidden = false;
         origin.textContent = 'Check these figures against the original.';
         result.textContent = '';
         details.open = false;
-        refresh();
+        setPending(false);
       } catch (err) {
         if (!mine.signal.aborted) result.textContent = err.message;
       } finally {
@@ -174,10 +217,10 @@ export function createComparison({$,node,button,live,readFile}) {
         }
       }
     });
-    text.oninput = ()=>{file.value='';result.textContent='';};
-    file.onchange = ()=>{result.textContent=file.files[0]?.name || '';};
-    details.append(summary,info,text,file,language,load,result);
-    box.append(grid,error,origin,details);
+    text.oninput = ()=>{file.value='';result.textContent='';setPending(true);};
+    file.onchange = ()=>{result.textContent=file.files[0]?.name || '';setPending(true);};
+    details.append(summary,info,text,file,language,load,discard,result);
+    box.append(grid,error,origin,warning,accepted,details);
     if (index===2) box.append(button('Remove offer','mini',()=>{
       offers.pop();
       box.remove();
@@ -185,13 +228,14 @@ export function createComparison({$,node,button,live,readFile}) {
       $('addOffer').focus();
     }));
     editors.append(box);
-    offers.push({box,name,inputs,error,settings});
+    offer.settings = settings;
+    offers.push(offer);
     refresh();
     return name;
   }
-  function open(values,sample) {
+  function open(facts,sample) {
     if (!offers.length) {
-      add(values,sample ? 'Fictional sample' : values?.length ? 'Check these figures against the original.' : '');
+      add(facts?.story?.numbers,sample ? 'Fictional sample' : facts?.story ? 'Check these figures against the original.' : '',facts?.notes);
       add(sample ? [100000,500,8800,12] : [],sample ? 'Fictional sample' : '');
     }
     offers.forEach(offer=>offer.settings());

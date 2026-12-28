@@ -26,7 +26,7 @@ export function createDashboard({$,node,button,rupees,viewer}) {
     return block;
   }
 
-  function render(terms,pitch,report,facts,scanOnly) {
+  function render(terms,pitch,report,facts,scanOnly,needsReview) {
     const overview = $('overview'), charges = $('charges'), list = $('chargeList');
     annotations = [];
     impacts.clear();
@@ -43,7 +43,7 @@ export function createDashboard({$,node,button,rupees,viewer}) {
     }
     for (const item of report) {
       if (item.line && item.quote) annotations.push({line:item.line,kind:item.verdict,label:labels[item.verdict],claim:item.claim});
-      const difference = impactFor(item,facts);
+      const difference = !needsReview && impactFor(item,facts);
       if (difference) impacts.set(item,difference);
     }
     // Multiple promises may quote one fee. Never sum them or mix a periodic
@@ -76,7 +76,7 @@ export function createDashboard({$,node,button,rupees,viewer}) {
       quote.translate = false;
       action.append(heading,quote,node('span','chargeLink','L'+row.line+' ↗'));
       const fee = facts?.found.fee;
-      if (fee?.line===row.line && fee.percent != null && facts.found.principal &&
+      if (!needsReview && fee?.line===row.line && fee.percent != null && facts.found.principal &&
           !facts.unclear.some(field=>['principal','fee'].includes(field.name))) {
         const amount = node('span','feeMath');
         amount.append(node('strong','','Processing fee'),' · '+fee.percent+'% × '+rupees.format(facts.found.principal.value)+' = '+rupees.format(fee.value));

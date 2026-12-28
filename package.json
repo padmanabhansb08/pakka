@@ -15,5 +15,8 @@
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "esbuild-wasm": "0.28.2"
   }
 }
