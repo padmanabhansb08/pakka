@@ -1,5 +1,5 @@
 // Checks the calculator warning, line breaks and written request in the web app and in the standalone file.
-// Usage: npm run demo, then node browser-check.cjs. Needs Playwright and Chrome, which this project does not install.
+// Run with npm run test:browser. All network responses are local or mocked.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {once}=require('node:events');
@@ -9,10 +9,11 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
 (async()=>{
   const {makeServer}=await import(pathToFileURL(resolve('server.mjs')));
   const server=makeServer('',{});
-  server.listen(0,'127.0.0.1');await once(server,'listening');
-  const browser=await chromium.launch({channel:'chrome',headless:true});
+  const live=makeServer('k',{});
+  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',headless:true});
   let failed=0, passed=0;
   try {
+    server.listen(0,'127.0.0.1');await once(server,'listening');
     for(const [name,url] of [['web app','http://127.0.0.1:'+server.address().port],['standalone file',pathToFileURL(resolve('artifacts/Bareeki.html')).href]]) {
       const page=await browser.newPage();
       const check=async(title,run)=>{try{await page.goto(url);await page.locator('.result').first().waitFor();await page.click('#calculator summary');await run();passed++;console.log('PASS',name+':',title);}
@@ -65,10 +66,9 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     }
     // Nothing may stick out of the page column, on any phone width, in any interface language.
     // The stand-in service turns Sarvam mode on, so the live-only buttons are measured too.
-    const live=makeServer('k',{});
     live.listen(0,'127.0.0.1');await once(live,'listening');
     for(const width of [320,360,390,412,768,1366]) {
-      const page=await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
+      const page=await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
       for(const lang of ['en','hi','ta']) {
         const title=width+' px '+lang+': nothing sticks out sideways';
         try {
@@ -76,7 +76,8 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
           if(!await page.locator('#mode').evaluate(e=>e.classList.contains('live'))) {
             await page.click('#mode');await page.click('#dialog button.black');await page.selectOption('#example','loan');
           }
-          await page.selectOption('#lang',lang);await page.waitForTimeout(300);
+          await page.selectOption('#lang',lang);
+          await page.evaluate(()=>document.fonts.ready);
           // The answer is on the first screen of a phone: the rupee card and the first red promise.
           if(width<500) {
             const low=await page.evaluate(()=>{scrollTo(0,0);return Math.max(...['#loanCost','.result.contradicted .claim'].map(s=>document.querySelector(s).getBoundingClientRect().bottom));});
@@ -124,7 +125,7 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     // message to the agent before the extra question box.
     const first=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await first.route('**/api/status',r=>r.fulfill({json:{configured:true,startLive:true}}));
-    await first.goto('http://127.0.0.1:'+live.address().port);await first.locator('.result').first().waitFor();
+    await first.goto('http://127.0.0.1:'+live.address().port);await first.waitForSelector('#mode.live');
     assert.ok((await first.locator('#own').boundingBox()).y<844);
     assert.ok((await first.locator('#writing').boundingBox()).y<(await first.locator('#askBox').boundingBox()).y);
     assert.ok(await first.evaluate(()=>{
@@ -149,7 +150,7 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
       const page=await context.newPage(), errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       try {
-        await page.goto('http://127.0.0.1:'+live.address().port);await page.locator('.result').first().waitFor();
+        await page.goto('http://127.0.0.1:'+live.address().port);await page.waitForSelector('#mode.live');
         await page.fill('#pitch',typed[0]);await page.fill('#terms',typed[1]);
         await run(page,context);
         assert.deepEqual([await page.inputValue('#pitch'),await page.inputValue('#terms')],typed,'the typed text is kept');
@@ -315,8 +316,11 @@ const terms='Loan amount ₹48,000. Upfront fee ₹12. EMI ₹4,100 for 12 month
     assert.ok(await upload.isEnabled('#check'));
     await upload.close();
     passed++;console.log('PASS photo retention, replacement and stale check');
+  } finally {
     live.close();
-  } finally {await browser.close();server.close();}
+    server.close();
+    await browser.close();
+  }
   console.log(passed+' passed, '+failed+' failed');
   process.exitCode=failed?1:0;
 })();

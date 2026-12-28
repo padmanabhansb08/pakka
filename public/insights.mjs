@@ -1,5 +1,5 @@
 import { linesOf } from './core.mjs';
-import { plain, read } from '../amounts.mjs';
+import { percentagePaise, plain, read } from '../amounts.mjs';
 
 // A match is a reason to read a clause, never proof that a fee is payable.
 // Keep the original line number even when there are blank lines or identical fees.
@@ -60,7 +60,7 @@ export function impactFor(item, facts) {
     const {unit,value} = figures[0];
     if (unit === '%') {
       if (key !== 'fee' || !facts.found.principal) return null;
-      promised = Math.round(facts.found.principal.value * value);
+      promised = percentagePaise(facts.found.principal.value,value);
     } else {
       if (!unit && (key !== 'payment' || /%|percent/.test(text))) return null;
       promised = paise(value);

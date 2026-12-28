@@ -47,11 +47,13 @@ export function createVerification({node,button,rupees,open}) {
     checks = Array.isArray(figures) ? figures : [];
     confirmed = false;
   }
-  function matched(name,field) {
-    return checks.some(check=>check.name===name && check.line===field.line && check.status==='matched');
+  function status(name,field) {
+    const results = checks.filter(check=>check?.name===name && check.line===field.line);
+    if (results.some(check=>check.status==='mismatch')) return 'mismatch';
+    return results.length===1 && results[0].status==='matched' ? 'matched' : 'unchecked';
   }
   function pending(facts) {
-    return scanned && !confirmed && Object.entries(facts?.found || {}).some(([name,field])=>!matched(name,field));
+    return scanned && !confirmed && Object.entries(facts?.found || {}).some(([name,field])=>status(name,field)!=='matched');
   }
   function draw(box,facts,finish) {
     box.append(node('p','','Compare the highlighted amounts with your original. Correct any errors before confirming.'));
@@ -59,8 +61,8 @@ export function createVerification({node,button,rupees,open}) {
     for (const [name,field] of Object.entries(facts.found)) {
       const row = button('','verifyRow',()=>open(field.line));
       const value = name==='months' ? String(field.value) : rupees.format(field.value);
-      const check = checks.find(c=>c.name===name && c.line===field.line);
-      const state = matched(name,field) ? 'Photo match' : check?.status==='mismatch' ? 'Possible misread' : 'Check original';
+      const check = status(name,field);
+      const state = check==='matched' ? 'Photo match' : check==='mismatch' ? 'Possible misread' : 'Check original';
       row.append(node('span','',labels[name]),node('strong','',value),node('small','',state),'L'+field.line+' ↗');
       list.append(row);
     }

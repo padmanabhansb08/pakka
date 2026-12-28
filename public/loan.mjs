@@ -1,7 +1,7 @@
 // Finds the four figures the loan calculator needs in the written terms, and states the real
 // cost in one sentence. No model is involved. Every figure keeps the line it came from, and
 // a figure that is missing, conditional or stated two ways is reported, never guessed.
-import { read, plain } from '../amounts.mjs';
+import { percentagePaise, read, plain } from '../amounts.mjs';
 import { linesOf, loanCost } from './core.mjs';
 
 // Charges for something going wrong or ending early are not part of the normal repayment.
@@ -85,18 +85,25 @@ function placed(row) {
     .reduce((text, a) => text.slice(0, a.start) + ' '.repeat(a.end - a.start) + text.slice(a.end), row)]));
 }
 
+const includesTax = text => /inclu|सहित|உட்பட/u.test(text) && !/\bnot\s+inclu/u.test(text);
+
 // One upfront deduction is all the calculator can represent. A percentage
 // followed by a ceiling needs both numbers until we know the principal.
-function feeCandidates(text, amounts, money, doubtful) {
+function feeCandidates(text, amounts, loose, money, doubtful) {
   const tax = /gst|tax|जीएसटी|ஜிஎஸ்டி/u;
-  const gst = tax.test(text) && !/inclu|सहित|உட்பட/u.test(text);
+  const gst = tax.test(text) && !includesTax(text);
   const rates = amounts.filter(a => a.unit === '%' && !(
     /^\s*(?:gst|tax|जीएसटी|ஜிஎஸ்டி)/u.test(text.slice(a.end)) ||
     /(?:gst|tax|जीएसटी|ஜிஎஸ்டி)\s*(?:@|at|of|:)?\s*$/u.test(text.slice(0,a.start))
   ));
   const recurring = /\b(?:daily|weekly|monthly|quarterly|annual|yearly|recurring)\s+process|मासिक\s+प्रोसेसिंग|மாதாந்திர\s+செயலாக்க/u;
-  const frequency = /\b(?:per|every|each)\s+(?:month|year|emi)|\b(?:annually|monthly|yearly|quarterly)\b/u;
-  const uncertain = doubtful || recurring.test(text) || (!fields.payment.test(text) && frequency.test(text)) ||
+  // "Collected weekly" can be separated from the amount. A frequency
+  // attached to an EMI elsewhere in the same row belongs to the payment.
+  const repeats = !fields.payment.test(text) &&
+    ([...loose].some(key=>key.startsWith('often:')) || amounts.some(a=>a.period));
+  const deferred = /\b(?:recurring|(?:with|from)\s+(?:the\s+)?(?:first|last|each)\s+(?:emi|instalment|installment)|after\s+\d+\s+(?:days?|weeks?|months?|years?))\b/u;
+  const uncertain = doubtful || recurring.test(text) || repeats || deferred.test(text) ||
+    rates.length>1 || money.length>1 ||
     [...rates,...money].some(a => a.period || a.bound);
   const mentionsCap = /\bcap(?:ped)?\b/u.test(text);
   if (rates.length) {
@@ -115,7 +122,7 @@ function feeCandidates(text, amounts, money, doubtful) {
 }
 
 function candidates(name, text, row) {
-  const { amounts } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
+  const { amounts, loose } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
   // The whole row, so a split never drops a condition.
   const doubtful = conditional.test(row) || name === 'payment' && totalled.test(row)
     || amounts.some(amount => amount.sign < 0);
@@ -123,7 +130,7 @@ function candidates(name, text, row) {
     const counted = COUNT.exec(text), lengths = amounts.map(a => /^(\d+)mo$/.exec(a.length || '')?.[1]).filter(Boolean).map(Number);
     return [...new Set([...(counted ? [Number(counted[1] ?? counted[2] ?? counted[3])] : []), ...lengths])].map(value => ({ value, vague:doubtful }));
   }
-  if (name === 'fee') return feeCandidates(text, amounts, money, doubtful);
+  if (name === 'fee') return feeCandidates(text, amounts, loose, money, doubtful);
   return money.map(a => ({ value:a.value, vague:doubtful || !!a.bound }));
 }
 
@@ -143,7 +150,7 @@ export function loanFacts(terms) {
     const hits = rows.filter(row => fields[name].test(row.clean) && !(name === 'fee' && gstLine.test(row.clean)) &&
       !((name === 'payment' || name === 'months') && preEmi.test(row.clean))).flatMap(row => {
       // One row may state two figures, as in "Loan amount ₹1,00,000, processing fee ₹2,000".
-      const parts = row.clean.split(/(?:[;।]|[,.]\s+)(?!\s*capped\b)/u);
+      const parts = row.clean.split(/(?:[;।]|[,.](?=\s))(?!\s*capped\b)\s*/u);
       const own = parts.filter(p => fields[name].test(p));
       const scope = row.own?.[name] ?? (name !== 'months' && other.some(x => fields[x].test(row.clean)) && own.length ? own.join(' ; ') : row.clean);
       return candidates(name, scope, row.clean).map(c => ({ ...c, line:row.line, quote:row.text.trim() }));
@@ -164,12 +171,19 @@ export function loanFacts(terms) {
   }
   if (found.fee?.percent !== undefined) {
     if (found.principal) {
-      const uncapped = Math.round(found.principal.value * found.fee.percent) / 100;
-      found.fee = {...found.fee, uncapped, value:Math.min(uncapped, found.fee.cap ?? Infinity)};
+      const uncapped = percentagePaise(found.principal.value,found.fee.percent) / 100;
+      if (Number.isFinite(uncapped)) {
+        found.fee = {...found.fee, uncapped, value:Math.min(uncapped, found.fee.cap ?? Infinity)};
+      } else {
+        unclear.push({name:'fee', lines:[found.fee.line]});
+        delete found.fee;
+      }
     } else { delete found.fee; missing.push('fee'); }
   }
   const rupeesOn = row => read(row.clean).amounts.filter(a => a.unit === '₹' && a.value > 0);
-  if (found.fee?.gst || rows.some(row => gstLine.test(row.clean) && rupeesOn(row).length && !/inclu|सहित|உட்பட/u.test(row.clean))) notes.push('gst');
+  const separateTax = rows.some(({clean})=>gstLine.test(clean) && !includesTax(clean) &&
+    read(clean).amounts.some(a=>(a.unit==='₹' || a.unit==='%') && a.value>0));
+  if (found.fee?.gst || separateTax) notes.push('gst');
   // Every line is read for these, including ones set aside above as not part of repayment.
   const doubt = (name, lines) => { if (lines.length && !unclear.some(u => u.name === name)) unclear.push({ name, lines:lines.map(row => row.line) }); };
   const lowered = all.map(row => ({ ...row, clean:body(row.text) }));

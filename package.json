@@ -7,6 +7,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
+    "test:browser": "npm run demo && node browser-check.cjs && node --test browser/documents.mjs",
+    "check": "npm test && npm run test:browser",
     "demo": "node bundle.mjs",
     "evaluate": "node evaluate.mjs"
   },
@@ -17,6 +19,7 @@
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
-    "esbuild-wasm": "0.28.2"
+    "esbuild-wasm": "0.28.2",
+    "playwright": "1.64.1"
   }
 }

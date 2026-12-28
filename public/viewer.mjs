@@ -185,7 +185,8 @@ export function createViewer({$,node,inspect}) {
   function findMatches() {
     // The query is literal, including punctuation in currency amounts.
     const value = search.value.trim();
-    const literal = value.replace(/[.*+?^{}$()|[\]\\]/g,'\\$&');
+    // A paste longer than the document cannot match. Avoid compiling it.
+    const literal = value.length > text.length ? '(?!)' : value.replace(/[.*+?^{}$()|[\]\\]/g,'\\$&');
     query = literal ? new RegExp(literal,'giu') : null;
     // Only refresh visible lines gaining, changing or losing a highlight.
     for (const row of rows) {

@@ -19,11 +19,14 @@ test('every error the server can show has Hindi and Tamil', async () => {
   assert.ok(found > 40, String(found));
 });
 test('every sentence and label the page can show has Hindi and Tamil', async () => {
-  for (const file of ['public/app.mjs', 'public/call.mjs']) for (const text of sentences(await source(file))) translated(text);
+  for (const module of ['app','call','client','compare','dashboard','offers','verification','viewer']) {
+    for (const text of sentences(await source('public/'+module+'.mjs'))) translated(text);
+  }
   const html = await source('public/index.html');
   for (const [, , text] of html.matchAll(/(aria-label|title)="([^"]+)"/g)) if (text !== 'Language') translated(text);
   for (const label of ['Analysis settings', 'Use demo mode', 'Enable Sarvam mode', 'Record a pitch', 'Type the pitch', 'Close', 'Select a document',
-    'English', 'Tamil', 'Hindi', 'Other Indian languages', 'Try the file again', 'Try the recording again']) translated(label);
+    'English', 'Tamil', 'Hindi', 'Other Indian languages', 'Try the file again', 'Try the recording again',
+    'Calculation and sources', 'No matches', 'Fee cap', 'Couldn’t identify']) translated(label);
 });
 test('sentences with values are translated, and keep the values', () => {
   const prism = 'Prism’s top choice was “Contradicted” (96.4% model probability). This is not a measure of accuracy.';

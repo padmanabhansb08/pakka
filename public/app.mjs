@@ -463,9 +463,19 @@ function renderCost(fill,got=costOf()) {
     breakdown.style.setProperty('--received',100*story.received/story.total+'%');
     box.append(breakdown);
   }
-  box.append(figures,text,node('small','','Worked out by code from '+(story.lines.length>1?'lines ':'line ')+story.lines.join(', ')+'. Check them against the original.'));
+  box.append(figures);
+  const source=node('small','','Worked out by code from '+(story.lines.length>1?'lines ':'line ')+story.lines.join(', ')+'. Check them against the original.');
   const explain=button('View source lines','costLink',()=>dashboard.open(story.lines[0]));
-  box.append(explain);
+  // Estimates carry exclusions in the summary. Keep them visible at every size.
+  if (got.notes.length) box.append(text,source,explain);
+  else {
+    const details=node('details','calculation');
+    const heading=node('summary','','Calculation and sources');
+    heading.append(icon('down'));
+    details.open=!matchMedia('(max-width:570px)').matches;
+    details.append(heading,text,source,explain);
+    box.append(details);
+  }
   if(fill && !typedCost().length) numbers(story.numbers);
 }
 const lang=startLanguage($('lang'),()=>{
@@ -1016,7 +1026,9 @@ $('speak').onclick=async ()=>{
 let printState=null;
 window.addEventListener('beforeprint',()=>{
   if(printState) return;
-  printState={filter,charges:$('charges').open,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
+  const calculation=$('loanCost').querySelector('.calculation');
+  printState={filter,charges:$('charges').open,calculation:calculation?.open,open:[...document.querySelectorAll('.result')].map(e=>e.open)};
+  if (calculation) calculation.open=true;
   filter='all';render();
   $('charges').open=true;
   document.querySelectorAll('.result, .result details').forEach(e=>e.open=true);
@@ -1025,6 +1037,8 @@ window.addEventListener('afterprint',()=>{
   if(!printState)return;
   filter=printState.filter;render();
   $('charges').open=printState.charges;
+  const calculation=$('loanCost').querySelector('.calculation');
+  if (calculation) calculation.open=printState.calculation;
   document.querySelectorAll('.result').forEach((e,i)=>e.open=printState.open[i]);
   printState=null;
 });

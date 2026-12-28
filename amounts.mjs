@@ -75,6 +75,22 @@ function numberValue(text) {
 }
 const times = (a, b) => typeof a === 'number' ? Number((a * b).toPrecision(12)) : a + '×' + b;
 
+// Rupees × percent gives paise. Multiply the decimal digits before rounding
+// so a half-paisa tie (e.g. ₹50,050 at 0.29%) cannot slip below the midpoint.
+export function percentagePaise(rupees, percent) {
+  if (![rupees,percent].every(n=>Number.isFinite(n) && n>=0)) return NaN;
+  let product = 1n, places = 0;
+  for (const number of [rupees,percent]) {
+    const [mantissa,exponent='0'] = String(number).split('e');
+    const [whole,fraction=''] = mantissa.split('.');
+    product *= BigInt(whole + fraction);
+    places += fraction.length - Number(exponent);
+  }
+  const scale = 10n ** BigInt(Math.max(0,places));
+  const rounded = (product * 10n ** BigInt(Math.max(0,-places)) + scale/2n) / scale;
+  return rounded <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rounded) : NaN;
+}
+
 export function lex(text) {
   const tokens = [];
   for (const match of text.matchAll(pattern)) {

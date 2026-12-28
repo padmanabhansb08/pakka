@@ -95,7 +95,16 @@ The install step supplies PDF.js for the original PDF preview and esbuild for th
 3. Restart the server with `npm start`.
 4. In the app, select **Demo mode** → **Enable Sarvam mode**.
 
-Run `npm test` for the 242 offline tests.
+### Automated checks
+
+Run `npm run check` after installing dependencies. It runs the Node suite, rebuilds the standalone demo, and checks both the web app and the demo in headless Chrome. GitHub Actions runs the same command for pushes and pull requests to `main`.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Loan calculations, fee caps, offer rankings, language support, evidence checks, and server behavior |
+| `npm run test:browser` | Mobile layouts, document search, PDF page rendering and zoom, offer imports, printing, and error recovery |
+
+Browser checks use Playwright with an installed copy of Google Chrome. To use Chromium instead, run `npx playwright install chromium` and set `BROWSER_CHANNEL` to `chromium`. The tests use local fixtures and simulated Sarvam responses. They require no API key or paid calls.
 
 ## How Bareeki checks a promise
 
@@ -160,7 +169,7 @@ The live API returned the expected verdicts and passages for one three-promise p
 
 - **Loan costs** assume one upfront fee and equal monthly payments. The calculation excludes GST, other charges, and rate changes. If money is withheld in another way, Bareeki leaves the rate blank.
 - **Evidence** can be wrong. Text recognition can misread a document, and a model can select the wrong passage. Compare quoted lines and amounts with the original before relying on them.
-- **Untested conditions** include real lender documents, photos of printed paperwork, and noisy rooms. The team has yet to try the app on a phone, in Safari, with a physical microphone, or on a live voice call.
+- **Browser coverage** includes phone-sized Chrome viewports and a generated two-page PDF. Physical phones, Safari, real lender paperwork, microphones, noisy rooms, and live voice calls still need separate checks.
 
 Bareeki does not provide legal or financial advice.
 

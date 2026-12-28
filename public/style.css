@@ -365,6 +365,10 @@ button,select,.actions a{max-width:100%}
 .shortcuts button{padding:0 7px}
 .costLink{margin-top:8px;color:#e9fff5;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .costLink:focus-visible{outline-color:white}
+.calculation{margin-top:12px;border-top:1px solid #ffffff38}
+.calculation>summary{padding-top:10px;justify-content:space-between;font-size:14px}
+.calculation>summary b:last-child{color:#c2ecdf}
+.calculation>summary:focus-visible{outline-color:white}
 #overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);background:#fff;border-radius:14px;margin:10px 0}
 #overview>div{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;margin:14px 0;padding:2px 6px;line-height:1.25}
 #overview>div+div{border-left:1px solid var(--border)}
@@ -470,6 +474,11 @@ button,select,.actions a{max-width:100%}
   #comparisonTable th:first-child{position:sticky;left:0;background:white}
 }
 @media(max-width:570px){
+  /* The results and loan title already introduce the figures on small screens. */
+  main:has(#loanCost:not([hidden])):has(.result) .hero{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  main:has(#loanCost:not([hidden])):has(.result) .reportHead{margin-top:12px}
+  .calculation>summary{min-height:40px;padding:0}
+  .loanCost:has(.calculation:not([open])){padding-bottom:4px}
   #overview>div{flex-direction:column;gap:2px;margin:7px 0}
   .shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   #jumpWriting{grid-column:span 2;margin:0}
@@ -489,6 +498,7 @@ button,select,.actions a{max-width:100%}
   .offer input{font-size:16px}
 }
 @media print{
+  .calculation>summary{display:none}
   .viewLink,.costLink,.inputTools,.filters{display:none!important}
   #charges{overflow:visible}
   #charges summary b,.chargeRow b{display:none}
