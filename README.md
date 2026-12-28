@@ -47,12 +47,16 @@ The summary counts contradictions, supported promises, and open questions. Open 
 | --- | --- |
 | **Scan charges only** | Paste written terms without a pitch. A local keyword scan marks fees, taxes, insurance, penalties, and conditions such as lock-ins. Open a row to check its wording. |
 | **Check promises** | For a clear processing fee or EMI contradiction, the card compares the promised and written amounts in rupees. A monthly difference can also be shown over the written term. |
-| **View evidence** | Move through highlighted lines and pages. Select a line and choose **Edit text** to correct the transcription. |
-| **Compare loans** | Compare up to three offers using the editable figures, pasted terms, or uploaded files. The personal loan example includes a second fictional offer. **Clear offers** starts a blank comparison. |
+| **View evidence** | Search all pages for a word or amount. Press **Enter** or **Shift+Enter** to move between matching lines. Clear the search to return to the flagged clauses. Zoom the original up to 300% and use **Edit text** to correct a line. |
+| **Compare loans** | Compare up to three offers using editable figures, pasted terms, or uploaded files. Open **View evidence** on an offer to check its own document. The personal loan example includes a second fictional offer. |
 
 The two sample offers cost ₹8,620 and ₹6,100 to borrow. Compare the cash received as well as the total cost. You can review the [comparison arithmetic](public/offers.mjs) and [loan calculator](public/core.mjs#L305) independently of Sarvam.
 
-The comparison pauses while you import an offer. Confirm the four extracted figures against the original before using them. If principal or term differs, or the reader flags a variable rate or excluded costs, you’ll see the figures without a lowest-cost label. Comparison entries stay in memory until you clear them, change the written terms, or leave the page.
+The comparison pauses while you import an offer. Review the four figures against the original and confirm them. If the app finds conflicting figures, select a line number to inspect the wording. **Discard import** restores the previous figures and document. **Clear offers** starts a blank comparison.
+
+If principal or term differs, or the reader flags a variable rate or excluded costs, you’ll see the figures without a lowest-cost label. Comparison entries and imported documents stay in memory until you clear them, change the main written terms, or leave the page.
+
+For a processing fee of 2% capped at ₹1,500, the app calculates ₹1,000 on a ₹50,000 loan and ₹1,500 on a ₹1,00,000 loan. Open **Scan charges only** to see the calculation. A recurring fee or conflicting caps require review before the app can estimate the loan cost.
 
 The charge scan recognises common wording in English, Hindi and Tamil. A highlighted clause may include a waiver or apply only in certain situations. The scan can miss other wording. Its findings are separate from the loan total, which already includes the upfront fee.
 

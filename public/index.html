@@ -160,10 +160,17 @@
     <button class="square" id="exitReader" aria-label="Close"><b data-icon="close"></b></button>
   </div>
   <div class="readerTools">
+    <input type="search" id="findLine" placeholder="Find in document" aria-label="Find in document" autocomplete="off" maxlength="160">
+    <div class="matchControls">
+      <button id="prevMatch" class="mini" aria-label="Previous highlight">←</button>
+      <span id="position" role="status"></span>
+      <button id="nextMatch" class="mini" aria-label="Next highlight">→</button>
+    </div>
     <select id="readerPage" aria-label="Page"></select>
-    <button id="prevMatch" class="mini" aria-label="Previous highlight">←</button>
-    <span id="position" role="status"></span>
-    <button id="nextMatch" class="mini" aria-label="Next highlight">→</button>
+    <select id="readerZoom" aria-label="Page zoom" hidden>
+      <option value="1">100%</option><option value="1.5">150%</option>
+      <option value="2">200%</option><option value="3">300%</option>
+    </select>
     <button id="editLine" class="mini">Edit text</button>
   </div>
   <div class="readerBody">

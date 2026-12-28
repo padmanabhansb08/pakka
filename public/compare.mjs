@@ -1,6 +1,8 @@
 import { limits } from './core.mjs';
 import { loanStory } from './loan.mjs';
 import { priceOffer, compareOffers } from './offers.mjs';
+import { loanAnnotations, loanIssues } from './verification.mjs';
+import { focusLine, sharesContext } from './viewer.mjs';
 
 const fields = ['Loan amount (₹)','Upfront fee (₹)','Monthly EMI (₹)','Months'];
 const cash = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
@@ -14,12 +16,12 @@ const metrics = [
 
 // Offer editors exist only for the current document. Closing the dialog
 // keeps edits in memory; replacing the terms or clearing offers removes them.
-export function createComparison({$,node,button,live,readFile}) {
+export function createComparison({$,node,button,viewer,live,readFile}) {
   const dialog = $('comparison'), editors = $('offerEditors'), table = $('comparisonTable');
   let offers = [], request;
   const label = i => 'Offer '+String.fromCharCode(65+i);
   function reset() {
-    request?.abort();
+    request?.controller.abort();
     request = null;
     offers = [];
     $('addOffer').disabled = false;
@@ -99,7 +101,7 @@ export function createComparison({$,node,button,live,readFile}) {
     table.append(results);
   }
 
-  function add(values=[], sourceLabel='', notes=[]) {
+  function add(values=[], sourceLabel='', initialFacts) {
     const index = offers.length;
     const box = node('fieldset','offer');
     const head = node('legend','',label(index));
@@ -137,7 +139,7 @@ export function createComparison({$,node,button,live,readFile}) {
     const accepted = node('label','confirmAmounts');
     accepted.append(confirm,node('span','','I’ve checked these'));
     accepted.hidden = true;
-    const offer = {box,name,inputs,error,confirm,notes,pending:false};
+    const offer = {box,name,inputs,error,confirm,notes:initialFacts?.notes || [],pending:false};
     function showExclusions() {
       warning.replaceChildren();
       const messages = {gst:'GST on the fee is excluded.',other:'Other charges are excluded.',floating:'The rate can change.'};
@@ -148,16 +150,40 @@ export function createComparison({$,node,button,live,readFile}) {
     const summary = node('summary','','Import terms');
     const text = node('textarea');
     text.rows = 4;
+    text.autocomplete = 'off';
+    text.spellcheck = false;
     text.placeholder = 'Paste written terms';
     text.setAttribute('aria-label','Written terms');
     const file = node('input');
     file.type = 'file';
     file.setAttribute('aria-label','Select a document');
     const info = node('p','detailNote');
-    const result = node('p','offerError');
+    const result = node('div','offerError');
     result.setAttribute('role','status');
+    // Keep the accepted document separate while a replacement is being
+    // edited or read. Discard must restore its evidence as well as its values.
+    let saved = initialFacts ? {...viewer.currentDocument(),facts:initialFacts} : null;
+    let draftSource = saved?.source;
+    offer.detach = source=>{
+      if (draftSource===source) draftSource = null;
+      if (saved && saved.source===source) saved.source = null;
+    };
+    text.value = saved?.text || '';
+    function inspect(doc,line) {
+      viewer.open(loanAnnotations(doc.facts),line,{
+        text:doc.text, source:doc.source,
+        edit:number=>{
+          details.open = true;
+          focusLine(text,number);
+        }
+      });
+    }
+    const evidence = button('View evidence','mini',()=>inspect(saved));
+    evidence.hidden = !saved;
     const discard = button('Discard import','mini',()=>{
-      file.value = text.value = result.textContent = '';
+      file.value = result.textContent = '';
+      text.value = saved?.text || '';
+      draftSource = saved?.source;
       setPending(false);
       details.open = false;
       summary.focus();
@@ -166,6 +192,10 @@ export function createComparison({$,node,button,live,readFile}) {
     function setPending(pending) {
       offer.pending = pending;
       discard.hidden = !pending;
+      evidence.hidden = pending || !saved;
+      accepted.hidden = pending || !confirm.required;
+      warning.hidden = origin.hidden = pending;
+      for (const input of inputs) input.disabled = pending;
       refresh();
     }
     const language = node('select');
@@ -180,29 +210,36 @@ export function createComparison({$,node,button,live,readFile}) {
     settings();
     const load = button('Use these terms','mini',async ()=>{
       if (request) return;
-      const mine = request = new AbortController();
+      const mine = new AbortController();
+      request = {controller:mine,result};
       setPending(true);
       const selected = file.files[0];
       result.textContent = selected ? 'Reading document…' : '';
       for (const offer of offers) offer.box.disabled = true;
       $('addOffer').disabled = true;
       try {
-        const terms = selected ? (await readFile(selected,language.value,mine)).text : text.value;
+        const imported = selected ? await readFile(selected,language.value,mine) : null;
         if (mine.signal.aborted) return;
+        if (imported) {
+          text.value = imported.text;
+          draftSource = imported.txt ? null : {file:selected,regions:imported.regions || [],text:text.value};
+          file.value = '';
+        }
+        const terms = text.value;
         if (!terms.trim() || terms.length > limits.terms) throw Error('Use 1 to 18,000 characters of written terms.');
-        text.value = terms;
-        file.value = '';
         const facts = loanStory(terms);
         if (!facts.story) {
+          const review = line=>inspect({text:terms,source:draftSource,facts},line);
           result.textContent = 'Discard the import to keep the current figures, or correct the terms and try again.';
+          result.append(loanIssues(facts,review,{node,button}),button('View evidence','mini',()=>review()));
           return;
         }
+        saved = {text:terms,source:draftSource,facts};
         inputs.forEach((field,i)=>field.value=facts.story.numbers[i]);
         offer.notes = facts.notes;
         showExclusions();
         confirm.required = true;
         confirm.checked = false;
-        accepted.hidden = false;
         origin.textContent = 'Check these figures against the original.';
         result.textContent = '';
         details.open = false;
@@ -210,17 +247,24 @@ export function createComparison({$,node,button,live,readFile}) {
       } catch (err) {
         if (!mine.signal.aborted) result.textContent = err.message;
       } finally {
-        if (request===mine) {
+        if (request?.controller===mine) {
           request = null;
           for (const offer of offers) offer.box.disabled = false;
           $('addOffer').disabled = false;
         }
       }
     });
-    text.oninput = ()=>{file.value='';result.textContent='';setPending(true);};
+    text.onbeforeinput = ()=>{
+      if (text.selectionStart===0 && text.selectionEnd===text.value.length) draftSource = null;
+    };
+    text.oninput = ()=>{
+      if (draftSource && !sharesContext(draftSource.text,text.value)) draftSource = null;
+      file.value = result.textContent = '';
+      setPending(true);
+    };
     file.onchange = ()=>{result.textContent=file.files[0]?.name || '';setPending(true);};
-    details.append(summary,info,text,file,language,load,discard,result);
-    box.append(grid,error,origin,warning,accepted,details);
+    details.append(summary,info,text,file,language,load,result);
+    box.append(grid,error,origin,warning,evidence,accepted,details,discard);
     if (index===2) box.append(button('Remove offer','mini',()=>{
       offers.pop();
       box.remove();
@@ -235,7 +279,7 @@ export function createComparison({$,node,button,live,readFile}) {
   }
   function open(facts,sample) {
     if (!offers.length) {
-      add(facts?.story?.numbers,sample ? 'Fictional sample' : facts?.story ? 'Check these figures against the original.' : '',facts?.notes);
+      add(facts?.story?.numbers,sample ? 'Fictional sample' : facts?.story ? 'Check these figures against the original.' : '',facts?.story ? facts : null);
       add(sample ? [100000,500,8800,12] : [],sample ? 'Fictional sample' : '');
     }
     offers.forEach(offer=>offer.settings());
@@ -250,13 +294,12 @@ export function createComparison({$,node,button,live,readFile}) {
   $('exitCompare').onclick = ()=>dialog.close();
   dialog.onclose = ()=>{
     if (!request) return;
-    request.abort();
+    request.controller.abort();
+    request.result.textContent = '';
     request = null;
     $('addOffer').disabled = false;
-    for (const offer of offers) {
-      offer.box.disabled = false;
-      offer.box.querySelector('[role=status]').textContent = '';
-    }
+    for (const offer of offers) offer.box.disabled = false;
   };
-  return {open,reset};
+  const detach = source=>offers.forEach(offer=>offer.detach(source));
+  return {open,reset,detach};
 }

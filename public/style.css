@@ -345,6 +345,11 @@ button,select,.actions a{max-width:100%}
 .inputTools b,#charges summary b:first-child{color:var(--accent)}
 #cancelCheck,#approveDraft{margin-top:10px;color:#7c3319}
 .verifyFields{display:grid;gap:6px;margin:10px 0 14px}
+.loanIssues{display:grid;gap:6px;margin:12px 0;font-size:14px;color:var(--sub)}
+.loanIssues>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.loanIssues strong{color:var(--ink)}
+.issueLine{padding:6px 8px;color:#853911;border:1px solid #ead2bb;background:#fffbf6}
+.issueLine:hover{background:#ffefd9}
 .verifyRow{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;padding:10px 12px;border:1px solid var(--border);background:#fbfaf5;font-size:13px}
 .verifyRow:hover{border-color:var(--accent)}
 .loanCost.partial .verifyRow strong{color:var(--ink);font-size:16px}
@@ -355,7 +360,7 @@ button,select,.actions a{max-width:100%}
 .offerWarning:not(:empty){display:grid;gap:4px;color:#784310;background:#fff2cf;border-radius:6px;padding:8px;font-size:13px;margin-top:8px}
 .offer label.confirmAmounts{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:8px 0 0;cursor:pointer}
 .confirmAmounts input{width:18px;height:18px;accent-color:#165649}
-.offerImport .mini+.mini{margin-top:8px}
+.offerImport .offerError:not(:empty){margin-top:10px}
 .shortcuts{justify-content:space-between;gap:4px}
 .shortcuts button{padding:0 7px}
 .costLink{margin-top:8px;color:#e9fff5;font-size:13px;text-decoration:underline;text-underline-offset:3px}
@@ -397,13 +402,16 @@ button,select,.actions a{max-width:100%}
 .wide button{white-space:normal}
 .readerTools,.compareTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .readerTools select{margin:0;font-size:14px}
+#findLine{flex:1 1 190px;min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:16px}
+.matchControls{display:flex;align-items:center;gap:6px}
+.matchControls .mini{min-width:38px;font-size:17px}
 #editLine{margin-left:auto}
-#position{font-size:13px;font-variant-numeric:tabular-nums;color:#534e47}
+#position{font-size:13px;font-variant-numeric:tabular-nums;color:#534e47;min-width:5ch;text-align:center}
 .readerBody{display:grid;grid-template-columns:1fr;gap:14px}
 .readerBody:has(#original:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #original,#documentLines{border:1px solid #dfdfd8;border-radius:12px;overflow:auto;max-height:54dvh;overscroll-behavior:contain}
 #original{background:var(--bg);padding:8px;font-size:14px}
-.paper{position:relative}
+.paper{position:relative;width:calc(100% * var(--zoom,1))}
 .paper canvas{width:100%;display:block}
 .paper .region{display:block;position:absolute;min-width:0;min-height:0;border-radius:2px;background:var(--dot,#ffc03d);opacity:.24}
 .paper .region.active,.paper .region:hover{outline:3px solid var(--tone,#d68e00);opacity:.46}
@@ -413,6 +421,8 @@ button,select,.actions a{max-width:100%}
 .amount{--tone:#185a68;--dot:#50a9ab;--tint:#ebf7f6}
 .readerLine>span:first-child{color:var(--tone,#696961);font-size:12px;font-weight:650}
 .readerLine[aria-current=true]{box-shadow:inset 0 0 0 2px var(--tone,#374941);font-weight:600}
+.readerLine mark{background:#ffe292;color:inherit;border-radius:2px}
+.readerLine[aria-current=true] mark{background:#ffc354}
 .readerLine:hover{filter:brightness(.96)}
 .readerLine:focus-visible{outline-offset:-4px}
 #readerNote{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;color:var(--sub);font-size:13px;max-height:15dvh;overflow:auto}
@@ -452,8 +462,10 @@ button,select,.actions a{max-width:100%}
   .wide>.sectionHead{padding:9px 0}
   .readerBody:has(#original:not([hidden])){grid-template-columns:1fr}
   .readerBody:has(#original:not([hidden]))>*{max-height:28dvh}
-  .readerTools{gap:5px}
-  .readerTools .mini{padding:6px 8px;font-size:12px}
+  .readerTools{gap:6px;margin:8px 0}
+  #findLine{flex-basis:130px}
+  .readerTools select,.readerTools .mini{padding:6px 8px;min-height:40px}
+  .readerTools select{font-size:16px}
   #comparisonTable td,#comparisonTable th{padding:10px 6px;font-size:13px}
   #comparisonTable th:first-child{position:sticky;left:0;background:white}
 }
@@ -463,7 +475,7 @@ button,select,.actions a{max-width:100%}
   #jumpWriting{grid-column:span 2;margin:0}
   .shortcuts #jumpCalc,.shortcuts #jumpWriting{min-height:34px}
   .report:has(#overview:not([hidden])) .loanCost:not(.partial) h3{margin-bottom:8px}
-  .loanCost .costLink{display:none}
+  .loanCost .costLink{min-height:36px}
   .wide input[type=number]{font-size:16px}
   #overview strong{font-size:18px}
   #overview span{font-size:11px}
@@ -474,7 +486,6 @@ button,select,.actions a{max-width:100%}
   .inputTools b{display:none}
   .chargeRow{padding:12px}
   .loanCost small{font-size:12px}
-  .loanCost .costLink{min-height:32px}
   .offer input{font-size:16px}
 }
 @media print{

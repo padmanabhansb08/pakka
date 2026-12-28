@@ -30,7 +30,7 @@ export function scanCharges(terms, pitch = '') {
     if (!matches.length && otherFee.test(body)) matches.push(['Other fee',otherFee]);
     if (!matches.length) continue;
     const labels = matches.map(([label]) => label);
-    const status = conditional.test(body) ? 'Check conditions'
+    const status = conditional.test(body) || /\bcap(?:ped)?\b/u.test(body) ? 'Check conditions'
       : matches.length === 1 && waived.test(body) ? 'Waiver stated' : 'Check terms';
     const unmentioned = !!pitch.trim() && matches.some(([,pattern]) => !pattern.test(spoken));
     rows.push({line, quote:text, labels, status, unmentioned});

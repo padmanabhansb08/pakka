@@ -4,8 +4,8 @@ import { startLanguage } from './i18n.mjs';
 import { startCall } from './call.mjs';
 import { createComparison } from './compare.mjs';
 import { createClient } from './client.mjs';
-import { createVerification } from './verification.mjs';
-import { createViewer } from './viewer.mjs';
+import { createVerification, loanIssues } from './verification.mjs';
+import { createViewer, focusLine, sharesContext } from './viewer.mjs';
 import { createDashboard } from './dashboard.mjs';
 const $ = id => document.getElementById(id);
 const icons = {
@@ -78,7 +78,7 @@ let pendingControl, activeCheck, scanOnly = false;
 const viewer = createViewer({$,node,inspect:line=>inspectClause({line},$('viewTerms'))});
 const dashboard = createDashboard({$,node,button,rupees,viewer});
 const verification = createVerification({node,button,rupees,open:dashboard.open});
-const comparison = createComparison({$,node,button,live:()=>live,readFile:readTermsFile});
+const comparison = createComparison({$,node,button,viewer,live:()=>live,readFile:readTermsFile});
 function busy(flag, text='', control='check') {
   $('cancelCheck').hidden=!(flag && control==='check' && live);
   if (pendingControl) {
@@ -215,22 +215,14 @@ function checkedHow(item) {
   how.append(title,...notes);
   return how;
 }
-// Use the cited line number even when the document repeats a clause.
 function inspectClause(item,link) {
-  const field=$('terms');
-  const lines=field.value.split('\n');
-  const line=lines[item.line-1];
-  if (!line || field.disabled) return;
-  const start=field.value.length-lines.slice(item.line-1).join('\n').length;
+  if (!focusLine($('terms'),item.line)) return;
   const back=$('returnToClaim');
   back.hidden=false;
   back.onclick=()=>{
     back.hidden=true;
     reveal(link.isConnected ? link : $('reportTitle'));
   };
-  field.focus({preventScroll:true});
-  field.setSelectionRange(start,start+line.length);
-  field.scrollIntoView({block:'center'});
 }
 function renderItem(item,open) {
   const details=node('details','result '+item.verdict);
@@ -429,7 +421,8 @@ function renderCost(fill,got=costOf()) {
   const box=$('loanCost');
   box.replaceChildren();
   const blocked = verification.pending(got);
-  box.hidden=!got || !blocked && !got.story && !(got.found.principal && got.found.payment);
+  const identified = new Set([...Object.keys(got?.found || {}), ...(got?.unclear || []).map(field=>field.name)]);
+  box.hidden=!got || !blocked && !got.story && identified.size < 2;
   if(box.hidden) return;
   const title=node('h3','',blocked?'Verify the amounts':!got.story?'Real cost not worked out':
     got.notes.length?'Estimated loan cost':'What this loan really costs');
@@ -447,7 +440,7 @@ function renderCost(fill,got=costOf()) {
     return;
   }
   if(!got.story) {
-    box.append(node('p','','The fee, EMI, loan amount or number of months is missing or unclear in these terms. Enter the amounts yourself in the loan cost calculator.'),
+    box.append(loanIssues(got,dashboard.open,{node,button}),
       button('Open calculator','mini',openCalculator));
     return;
   }
@@ -611,6 +604,7 @@ function attachPhoto(photo='',name='') {
 }
 $('detach').onclick=()=>{
   attachPhoto();
+  comparison.detach(viewer.currentDocument().source);
   viewer.setSource(null);
   updateInputs();
   $('terms').focus();
@@ -628,14 +622,6 @@ async function photoCopy(file) {
   draw.drawImage(image,0,0,canvas.width,canvas.height);
   image.close();
   return canvas.toDataURL('image/jpeg',.85);
-}
-// Keep the image for local OCR corrections only. A full replacement starts a new document.
-function sharesContext(before,after) {
-  let start=0, end=0;
-  const size=Math.min(before.length,after.length);
-  while (start<size && before[start]===after[start]) start++;
-  while (end<size-start && before.at(-end-1)===after.at(-end-1)) end++;
-  return start+end>=Math.max(before.length,after.length)*0.7;
 }
 $('terms').onbeforeinput=()=>{
   const field=$('terms');

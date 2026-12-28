@@ -1,5 +1,6 @@
 import { scanCharges, impactFor } from './insights.mjs';
 import { labels } from './core.mjs';
+import { loanAnnotations } from './verification.mjs';
 
 export function createDashboard({$,node,button,rupees,viewer}) {
   let annotations = [], impacts = new Map();
@@ -35,11 +36,9 @@ export function createDashboard({$,node,button,rupees,viewer}) {
     charges.hidden = overview.hidden = !report.length && !scanOnly;
     if (charges.hidden) return;
     const rows = scanCharges(terms,scanOnly ? '' : pitch);
+    annotations.push(...loanAnnotations(facts));
     for (const row of rows) {
       annotations.push({line:row.line,kind:'charge',label:row.labels.join(' · ')});
-    }
-    for (const field of Object.values(facts?.found || {})) {
-      annotations.push({line:field.line,kind:'amount',label:'Loan calculation'});
     }
     for (const item of report) {
       if (item.line && item.quote) annotations.push({line:item.line,kind:item.verdict,label:labels[item.verdict],claim:item.claim});
@@ -79,7 +78,9 @@ export function createDashboard({$,node,button,rupees,viewer}) {
       if (!needsReview && fee?.line===row.line && fee.percent != null && facts.found.principal &&
           !facts.unclear.some(field=>['principal','fee'].includes(field.name))) {
         const amount = node('span','feeMath');
-        amount.append(node('strong','','Processing fee'),' · '+fee.percent+'% × '+rupees.format(facts.found.principal.value)+' = '+rupees.format(fee.value));
+        amount.append(fee.percent+'% × '+rupees.format(facts.found.principal.value)+' = '+rupees.format(fee.uncapped));
+        if (fee.cap != null) amount.append(' · ',node('span','','Fee cap'),' '+rupees.format(fee.cap));
+        amount.append(' · ',node('strong','','Processing fee'),' '+rupees.format(fee.value));
         action.append(amount);
       }
       list.append(action);

@@ -85,6 +85,35 @@ function placed(row) {
     .reduce((text, a) => text.slice(0, a.start) + ' '.repeat(a.end - a.start) + text.slice(a.end), row)]));
 }
 
+// One upfront deduction is all the calculator can represent. A percentage
+// followed by a ceiling needs both numbers until we know the principal.
+function feeCandidates(text, amounts, money, doubtful) {
+  const tax = /gst|tax|जीएसटी|ஜிஎஸ்டி/u;
+  const gst = tax.test(text) && !/inclu|सहित|உட்பட/u.test(text);
+  const rates = amounts.filter(a => a.unit === '%' && !(
+    /^\s*(?:gst|tax|जीएसटी|ஜிஎஸ்டி)/u.test(text.slice(a.end)) ||
+    /(?:gst|tax|जीएसटी|ஜிஎஸ்டி)\s*(?:@|at|of|:)?\s*$/u.test(text.slice(0,a.start))
+  ));
+  const recurring = /\b(?:daily|weekly|monthly|quarterly|annual|yearly|recurring)\s+process|मासिक\s+प्रोसेसिंग|மாதாந்திர\s+செயலாக்க/u;
+  const frequency = /\b(?:per|every|each)\s+(?:month|year|emi)|\b(?:annually|monthly|yearly|quarterly)\b/u;
+  const uncertain = doubtful || recurring.test(text) || (!fields.payment.test(text) && frequency.test(text)) ||
+    [...rates,...money].some(a => a.period || a.bound);
+  const mentionsCap = /\bcap(?:ped)?\b/u.test(text);
+  if (rates.length) {
+    const wrongBase = /outstanding|unpaid|remaining balance|of (?:the )?emi\b/u.test(text);
+    const rate = rates[0], limit = money[0];
+    const capped = rates.length === 1 && money.length === 1 && limit.unit === '₹' &&
+      /^[\s,(]*capped\s+at\s*$/u.test(text.slice(rate.end,limit.start));
+    if (capped) return [{percent:rate.value, cap:limit.value, gst, vague:uncertain || wrongBase}];
+    // An unexplained mix of percentages and currency could be an extra
+    // charge, an alternative, or a minimum. Do not choose either figure.
+    return rates.map(a => ({percent:a.value, gst,
+      vague:uncertain || wrongBase || money.length > 0 || mentionsCap}));
+  }
+  if (money.length) return money.map(a => ({value:a.value, gst, vague:uncertain || mentionsCap}));
+  return nil.test(text) ? [{value:0, vague:uncertain}] : [];
+}
+
 function candidates(name, text, row) {
   const { amounts } = read(text), money = amounts.filter(a => a.unit === '₹' || !a.unit && !a.length && a.value > 0 && labelUnit.test(text));
   // The whole row, so a split never drops a condition.
@@ -94,20 +123,7 @@ function candidates(name, text, row) {
     const counted = COUNT.exec(text), lengths = amounts.map(a => /^(\d+)mo$/.exec(a.length || '')?.[1]).filter(Boolean).map(Number);
     return [...new Set([...(counted ? [Number(counted[1] ?? counted[2] ?? counted[3])] : []), ...lengths])].map(value => ({ value, vague:doubtful }));
   }
-  if (name === 'fee') {
-    const gst = /gst|tax|जीएसटी|ஜிஎஸ்டி/u.test(text) && !/inclu|सहित|உட்பட/u.test(text);
-    if (money.length) return money.map(a => ({ value:a.value, gst, vague:doubtful || !!a.bound }));
-    const share = amounts.filter(a => a.unit === '%');
-    if (share.length) {
-      // A rate on an EMI, the outstanding balance or a recurring period
-      // cannot be applied once to the original loan principal.
-      const wrongBase = /outstanding|unpaid|remaining balance|per (?:month|year)|annually|of (?:the )?emi\b/u.test(row);
-      return share.filter(a => a.value !== 18 || !gst).map(a => ({
-        percent:a.value, gst, vague:doubtful || wrongBase || !!a.bound || !!a.period
-      }));
-    }
-    return nil.test(text) ? [{ value:0, vague:doubtful }] : [];
-  }
+  if (name === 'fee') return feeCandidates(text, amounts, money, doubtful);
   return money.map(a => ({ value:a.value, vague:doubtful || !!a.bound }));
 }
 
@@ -117,7 +133,9 @@ export function loanFacts(terms) {
   const all = linesOf(terms);
   const rows = all.map(row => ({ ...row, clean:body(row.text) })).filter(row => !aside.test(row.clean))
     .map(row => {
-      const clean = row.clean.replace(takenFrom, ' ').replace(loanOf, 'loan amount of');
+      // "2% of the loan amount, capped at ₹1,500" states no principal.
+      const clean = row.clean.replace(takenFrom, ' ').replace(loanOf, 'loan amount of')
+        .replace(/%\s+of\s+(?:the\s+)?(?:sanctioned\s+)?loan\s+amount(?=\s*(?:[,;(]|capped|$))/gu, '%');
       return { ...row, clean, own:placed(clean) };
     });
   for (const name of Object.keys(fields)) {
@@ -125,18 +143,19 @@ export function loanFacts(terms) {
     const hits = rows.filter(row => fields[name].test(row.clean) && !(name === 'fee' && gstLine.test(row.clean)) &&
       !((name === 'payment' || name === 'months') && preEmi.test(row.clean))).flatMap(row => {
       // One row may state two figures, as in "Loan amount ₹1,00,000, processing fee ₹2,000".
-      const parts = row.clean.split(/[;।]|,\s+|\.\s+/u);
+      const parts = row.clean.split(/(?:[;।]|[,.]\s+)(?!\s*capped\b)/u);
       const own = parts.filter(p => fields[name].test(p));
       const scope = row.own?.[name] ?? (name !== 'months' && other.some(x => fields[x].test(row.clean)) && own.length ? own.join(' ; ') : row.clean);
       return candidates(name, scope, row.clean).map(c => ({ ...c, line:row.line, quote:row.text.trim() }));
     });
     if (!hits.length) { missing.push(name); continue; }
-    const keys = new Set(hits.map(h => h.value ?? h.percent + '%'));
-    if (keys.size > 1 || hits.some(h => h.vague || !Number.isFinite(h.value ?? h.percent))) {
+    const keys = new Set(hits.map(h => h.value ?? h.percent + '%' + (h.cap ?? '')));
+    if (keys.size > 1 || hits.some(h => h.vague || !Number.isFinite(h.value ?? h.percent) || !Number.isFinite(h.cap ?? 0))) {
       unclear.push({ name, lines:[...new Set(hits.map(h => h.line))] });
       continue;
     }
     found[name] = hits[0];
+    if (name === 'fee' && hits.some(h=>h.gst)) found.fee.gst = true;
   }
   const odd = rows.filter(row => (fields.payment.test(row.clean) || /repay/u.test(row.clean)) && (notMonthly.test(row.clean) || otherRate.test(row.text.toLowerCase())));
   if (odd.length) {
@@ -144,8 +163,10 @@ export function loanFacts(terms) {
     if (!unclear.some(u => u.name === 'payment')) unclear.push({ name:'payment', lines:odd.map(row => row.line) });
   }
   if (found.fee?.percent !== undefined) {
-    if (found.principal) found.fee = { ...found.fee, value:Math.round(found.principal.value * found.fee.percent) / 100 };
-    else { delete found.fee; missing.push('fee'); }
+    if (found.principal) {
+      const uncapped = Math.round(found.principal.value * found.fee.percent) / 100;
+      found.fee = {...found.fee, uncapped, value:Math.min(uncapped, found.fee.cap ?? Infinity)};
+    } else { delete found.fee; missing.push('fee'); }
   }
   const rupeesOn = row => read(row.clean).amounts.filter(a => a.unit === '₹' && a.value > 0);
   if (found.fee?.gst || rows.some(row => gstLine.test(row.clean) && rupeesOn(row).length && !/inclu|सहित|உட்பட/u.test(row.clean))) notes.push('gst');
